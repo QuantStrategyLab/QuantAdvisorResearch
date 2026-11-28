@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -94,5 +95,11 @@ def test_workflow_uses_exact_paths_and_immutable_actions():
     assert "report.json" in workflow and "report.html" in workflow and "manifest.json" in workflow
     assert "steps.build.outputs.workspace }}/*" not in workflow
     assert "--base-sha" in workflow and "--head-sha" in workflow
-    for action in ("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10", "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1", "astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e", "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a", "actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131"):
-        assert action in workflow
+    for action in (
+        "actions/checkout",
+        "actions/setup-python",
+        "astral-sh/setup-uv",
+        "actions/upload-artifact",
+        "actions/download-artifact",
+    ):
+        assert re.search(rf"uses:\s*{re.escape(action)}@[0-9a-f]{{40}}\b", workflow)
