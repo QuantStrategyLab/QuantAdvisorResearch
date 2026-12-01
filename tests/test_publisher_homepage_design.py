@@ -45,7 +45,8 @@ def test_complete_empty_report_explains_threshold_without_promoting_watch_candid
     page = render_index_html([empty_report()])
     assert page.count('本期无推荐') == 3
     assert page.count('候选未达到推荐门槛。') == 3
-    assert '空结果本身就是结论：信号未达到门槛，而不是数据缺失' in page
+    assert '空结果本身就是结论：信号未进入推荐，而不是数据缺失' in page
+    assert '空结果本身就是结论：信号未达到门槛，而不是数据缺失' not in page
     assert 'CANDIDATE' not in page
     assert 'href="index.html" aria-current="page"' in page
     assert '>最新</span>' in page

@@ -44,6 +44,28 @@ trading or auto-approval signal.
 完整报告：https://quantstrategylab.github.io/QuantAdvisorResearch/...
 ```
 
+When `final_decisions.recommendations` is empty, the notification carries one
+plain reason line instead of a bare `本期推荐：暂无`. It reports the
+pre-truncation candidates scored by the final gate, the highest score against
+its gate, and the names of degraded inputs (status only, never the internal
+`detail`). The published report page shows the same line. It says
+`均未过门槛` only when the input checks are complete and every horizon carries
+ranking evidence; otherwise it says the result is not a below-gate conclusion.
+Examples:
+
+```text
+本期推荐：暂无 — 12 个候选均未过门槛（最高 0.390 / 门槛 0.600）
+本期推荐：暂无 — 输入降级（AI 信号无效、主题动量过期）；12 个候选已评分，本期结果不作“未达门槛”解读（最高 0.390 / 门槛 0.600）
+```
+
+Only known input display names are published; unknown check names are reduced
+to a count under `其他输入`. The line explains an existing gate result. It does
+not change the gate, scoring, thresholds or models, and it does not promote
+watchlist candidates. When the report does not record a final list, the
+notification keeps the legacy bare status line instead of deriving an
+explanation. When neither candidate count field is recorded, the reason omits
+the count rather than using the truncated display list.
+
 ## RSS Summary Shape
 
 RSS remains intentionally short for feed readers:
