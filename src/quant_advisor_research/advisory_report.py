@@ -1758,6 +1758,9 @@ def build_final_decisions(
     }
     return {
         "method": "Final recommendation blend for model scoring.",
+        # Pre-truncation set scored by the final gate: base candidates plus
+        # theme-only symbols.  Public lists below are truncated separately.
+        "candidate_count": len(symbols),
         "recommendations": recommendations_out,
         "watchlist": watchlist_out,
         "overflow_recommendations": overflow_recommendations,

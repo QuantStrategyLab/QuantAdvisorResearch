@@ -83,6 +83,7 @@ Consumers should hide the corresponding display when a field is absent.
 
 | Field | Shape | Meaning |
 | --- | --- | --- |
+| `final_decisions.candidate_count` | Non-negative integer | Pre-truncation candidate set scored by the final gate (base candidates plus theme-only candidates). |
 | `final_decisions.horizon_summary` | Object keyed by `short`, `medium`, `long` | Each entry contains `max_score` and `threshold`. |
 | `input_checks` | Array of objects | Each entry contains `name`, `detail`, `status`, `as_of`. |
 | `sources` | Array of objects | Each entry contains `url`, `type`, `fetched_at`, `status`. |
@@ -107,6 +108,30 @@ context is `invalid`; expired or stale context is `stale`; omitted context is
 CSV checks marked `available` mean parsed, not freshness-verified. Their dates
 are the latest retained event/market dates when present; the watchlist is
 undated. No timestamp is substituted for an unknown input date.
+
+When `final_decisions.recommendations` is empty, the notification and report
+page may derive one human-readable reason line from existing fields: the
+pre-truncation `final_decisions.candidate_count`, the highest
+`horizon_summary.*.max_score` with its own `threshold`, and degraded inputs.
+Degraded inputs are the union of non-available `input_checks` rows and invalid
+`freshness` entries; an invalid freshness entry takes priority over an
+`available` check. The line says “均未过门槛” only when the input checks are
+complete, all three horizons carry ranking evidence, and every horizon maximum
+is below its own threshold. Otherwise it says the result is not a below-gate
+conclusion. The report page's caveat makes the same distinction: it claims the
+signals missed the gate only when every horizon maximum is below its threshold.
+Older reports without `final_decisions.candidate_count` fall back
+to `summary.candidate_universe_count`, which may omit theme-only candidates.
+When neither is recorded the count is omitted rather than inferred from the
+display-layer base list, which is truncated to the public top-N. A report with
+no recorded `final_decisions` keeps the legacy status line and does not get a
+derived empty-recommendation explanation.
+
+The line never echoes input `detail` or an unmapped check name, changes a gate,
+or promotes a watchlist candidate. Only the known input names are published in
+the reason line; unknown check names are reduced to a count under “其他输入” /
+“other inputs”. The input-status table shows a generic “其他输入” label instead
+of an unknown raw name. `detail` remains the sanitized diagnostic field.
 
 Each source has an absolute HTTP(S) `url` without userinfo, non-empty string
 `type`, a required `fetched_at` that is a timezone-aware ISO datetime or `null`,
@@ -338,6 +363,9 @@ For compatibility, `summary.recommendation_count` remains the base-layer
 `recommendations[]` count. The final layer separately reports
 `base_recommendation_count`, `final_recommendation_count`,
 `final_watchlist_count`, and `final_overflow_recommendation_count`.
+`final_decisions.candidate_count` is the pre-truncation set actually scored by
+the final gate, including candidates that only appear in the theme-momentum
+context.
 
 Scoring and gate intent by horizon:
 

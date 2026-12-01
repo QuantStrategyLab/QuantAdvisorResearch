@@ -9,6 +9,15 @@ from typing import Any
 from urllib.parse import quote
 
 from .advisory_report import display_number, display_percent, sector_label, theme_label
+from .recommendation_reason import (
+    all_scores_below_threshold,
+    final_decisions_recorded,
+    format_empty_recommendation_line,
+    has_final_recommendations,
+    inputs_verified,
+    ranking_evidence_complete,
+    threshold_unmet,
+)
 from .time_contract import is_report_expired
 
 CADENCE_LABELS_ZH = {
@@ -759,7 +768,7 @@ def format_report_takeaway(report: dict[str, Any]) -> str:
 
 
 def _all_thresholds_checked(report: dict[str, Any]) -> bool:
-    return all(index_threshold_unmet(report, horizon) for horizon, _, _ in HORIZON_COLUMNS)
+    return ranking_evidence_complete(report)
 
 
 def _join_en_items(items: list[str], *, limit: int = 5, empty: str = "None") -> str:
@@ -1074,7 +1083,15 @@ def _input_checks_section(report: dict[str, Any]) -> str:
         if not isinstance(item, dict):
             continue
         name = str(item.get("name", ""))
-        name_zh, name_en = _CHECK_NAME_PAIRS.get(name, (name, name))
+        known_name = _CHECK_NAME_PAIRS.get(name)
+        if known_name is None:
+            # Unknown check names may be internal resource identifiers.  Show a
+            # generic label and never echo the raw value in public HTML.
+            name_zh, name_en = "其他输入", "Other inputs"
+            code_html = ""
+        else:
+            name_zh, name_en = known_name
+            code_html = f' <code>{html.escape(name)}</code>'
         status = str(item.get("status", "unknown"))
         detail = str(item.get("detail", ""))
         as_of = item.get("as_of")
@@ -1086,8 +1103,8 @@ def _input_checks_section(report: dict[str, Any]) -> str:
         else:
             date_html = _not_recorded()
         rows.append(
-            f'<tr><th scope="row" data-h="输入"><span>{_t(name_zh, name_en)}</span> '
-            f'<code>{html.escape(name)}</code></th>'
+            f'<tr><th scope="row" data-h="输入"><span>{_t(name_zh, name_en)}</span>'
+            f'{code_html}</th>'
             f'<td class="status-cell" data-h="状态" data-h-en="Status">{_status_badge_for(status)}</td>'
             f'<td data-h="数据日期" data-h-en="Data as of">{date_html}</td>'
             f'<td data-h="说明（来源原文）" data-h-en="Detail (source code)"><code>{html.escape(detail)}</code></td></tr>'
@@ -1290,40 +1307,13 @@ def render_horizon_snapshot(report: dict[str, Any], *, linked: bool = False) -> 
     return f'<div class="hz-mini">{"".join(cells)}</div>'
 
 
-_REQUIRED_INPUT_CHECKS = frozenset(
-    ("political_events", "political_watchlist", "ai_signal", "theme_momentum", "market_confirmation")
-)
-
-
-def _input_checks_all_available(report: dict[str, Any]) -> bool:
-    """Only a recorded, complete and fully available input-check table proves completeness."""
-    checks = report.get("input_checks")
-    if not isinstance(checks, list) or not checks:
-        return False
-    if not all(isinstance(item, dict) and item.get("status") == "available" for item in checks):
-        return False
-    return _REQUIRED_INPUT_CHECKS <= {item.get("name") for item in checks}
-
-
 def index_inputs_verified(report: dict[str, Any]) -> bool:
     """Missing legacy/unknown freshness or input checks never prove a complete set of inputs."""
-    freshness = report.get("freshness")
-    return isinstance(freshness, dict) and not report.get("summary", {}).get("data_quality_warnings") and all(
-        isinstance(freshness.get(name), dict)
-        and freshness[name].get("present") is True
-        and freshness[name].get("valid") is True
-        and freshness[name].get("reason") == "fresh"
-        for name in ("ai_signal", "theme_momentum")
-    ) and _input_checks_all_available(report)
+    return inputs_verified(report)
 
 
 def index_threshold_unmet(report: dict[str, Any], horizon: str) -> bool:
-    decisions = report.get("final_decisions", {})
-    rankings = decisions.get("horizon_rankings", {}) if isinstance(decisions, dict) else {}
-    candidates = rankings.get(horizon) if isinstance(rankings, dict) else None
-    return index_inputs_verified(report) and isinstance(candidates, list) and bool(candidates) and all(
-        isinstance(item, dict) and item.get("action") in {"watch", "skip"} for item in candidates
-    )
+    return threshold_unmet(report, horizon)
 
 
 def render_index_horizons(report: dict[str, Any]) -> str:
@@ -1378,25 +1368,57 @@ def render_index_horizons(report: dict[str, Any]) -> str:
     )
 
 
+def _empty_recommendation_reason_html(report: dict[str, Any]) -> str:
+    return (
+        '<p class="reason">'
+        + _t(
+            format_empty_recommendation_line(report),
+            format_empty_recommendation_line(report, lang="en"),
+        )
+        + "</p>"
+    )
+
+
 def render_index_empty_conclusion(report: dict[str, Any]) -> str:
-    if any(displayed_horizon_symbols(report, horizon) for horizon, _, _ in HORIZON_COLUMNS):
+    # Emptiness is a property of the canonical final list, not of which horizon
+    # cards happen to be displayable.  A report with picks but no optional
+    # primary_horizon/horizon_actions data is still non-empty.
+    if has_final_recommendations(report):
         return ""
+    # An absent final_decisions field is not an empty recommendation result;
+    # keep the legacy notice without inventing a scored-candidate explanation.
+    reason = _empty_recommendation_reason_html(report) if final_decisions_recorded(report) else ""
     if _all_thresholds_checked(report):
+        if all_scores_below_threshold(report):
+            caveat = _t(
+                "输入已核验完整；空结果本身就是结论：信号未达到门槛，而不是数据缺失。",
+                "Inputs were verified complete. The empty result is itself the conclusion: signals did not meet the gate; this is not missing data.",
+            )
+        else:
+            # Scores were at or above their gate, so the below-gate caveat
+            # would contradict the reason line's "none entered" wording.
+            caveat = _t(
+                "输入已核验完整；空结果本身就是结论：信号未进入推荐，而不是数据缺失。",
+                "Inputs were verified complete. The empty result is itself the conclusion: signals did not enter the recommendation list; this is not missing data.",
+            )
         return (
             '<div class="notice n-info" role="note" style="margin:0 20px 16px">'
             f'<p><strong>{_t("本期三个周期均未产生合格推荐。", "No horizon produced a qualifying recommendation this period.")}</strong></p>'
-            f'<p>{_t("输入已核验完整；空结果本身就是结论：信号未达到门槛，而不是数据缺失。", "Inputs were verified complete. The empty result is itself the conclusion: signals did not meet the gate; this is not missing data.")}</p></div>'
+            f'<p>{caveat}</p>'
+            f"{reason}</div>"
         )
     if index_inputs_verified(report):
         return (
             '<div class="notice n-warn" role="note" style="margin:0 20px 16px">'
             f'<p><strong>{_t("本期三个周期均未产生合格推荐。", "No horizon produced a qualifying recommendation this period.")}</strong></p>'
-            f'<p>{_t("输入已核验完整；部分周期缺少排名证据，尚不能判断信号是否达到门槛。请查看完整报告。", "Inputs were verified complete. Ranking evidence is missing for one or more horizons, so whether signals met the gate remains unknown. See the full report.")}</p></div>'
+            f'<p>{_t("输入已核验完整；部分周期缺少排名证据，尚不能判断信号是否达到门槛。请查看完整报告。", "Inputs were verified complete. Ranking evidence is missing for one or more horizons, so whether signals met the gate remains unknown. See the full report.")}</p>'
+            f"{reason}</div>"
         )
     return (
         '<div class="notice n-warn" role="note" style="margin:0 20px 16px">'
         f'<p><strong>{_t("本期三个周期均未产生合格推荐，且输入不完整。", "No horizon produced a qualifying recommendation, and inputs are incomplete.")}</strong></p>'
-        f'<p>{_t("部分输入缺失、过期或不可用；此空结果不能解读为“信号未达门槛”。请查看完整报告中的输入状态。", "Some inputs are missing, stale or unavailable, so this empty result cannot be read as “signals below the gate”. See input status in the full report.")}</p></div>'
+        f'<p>{_t("部分输入缺失、过期或不可用；此空结果不能解读为“信号未达门槛”。请查看完整报告中的输入状态。", "Some inputs are missing, stale or unavailable, so this empty result cannot be read as “signals below the gate”. See input status in the full report.")}</p>'
+        f"{reason}</div>"
     )
 
 

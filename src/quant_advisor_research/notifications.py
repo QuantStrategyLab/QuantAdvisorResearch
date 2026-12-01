@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 from .advisory_report import display_number, display_percent, theme_label
 from .publisher import cadence_label, report_filename
+from .recommendation_reason import format_empty_recommendation_line
 from .time_contract import is_report_expired
 
 
@@ -51,7 +52,7 @@ def _format_final_decisions(report: dict[str, Any]) -> list[str]:
     decisions = report.get("final_decisions", {})
     picks = decisions.get("recommendations", [])
     if not picks:
-        return ["本期推荐：暂无"]
+        return [format_empty_recommendation_line(report)]
     lines = ["本期推荐："]
     for item in picks:
         lines.append(
@@ -85,7 +86,7 @@ def _format_final_decisions_en(report: dict[str, Any]) -> list[str]:
     decisions = report.get("final_decisions", {})
     picks = decisions.get("recommendations", [])
     if not picks:
-        return ["Recommendations: none for this period"]
+        return [format_empty_recommendation_line(report, lang="en")]
     lines = ["Recommendations:"]
     for item in picks:
         lines.append(
