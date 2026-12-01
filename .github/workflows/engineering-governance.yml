@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Scan added commits with redacted findings
-        uses: Pigbibi/PrGovernance/pr-governance@8c101340aa4c19e634b59ed146341ed8aee42238
+        uses: Pigbibi/PrGovernance/pr-governance@a6b5628d4c956f504fd359c7acf7bc6e01161672
         with:
           mode: scan
 
