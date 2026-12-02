@@ -364,7 +364,7 @@ METHOD_DOC_URL = (
 METHOD_DOC_URL_EN = (
     "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/docs/system-design.md"
 )
-MAIN_SITE_URL = "https://quantstrategylab.github.io/"
+MAIN_SITE_URL = "/"
 
 CADENCE_LABELS_EN = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
 
