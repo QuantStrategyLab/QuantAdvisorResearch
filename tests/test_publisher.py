@@ -37,6 +37,7 @@ def test_render_report_html_is_direct_public_recommendation_page() -> None:
 
     assert "智慧投顾研究周度复盘 - 2026-05-30" in html
     assert "--canvas: #f4f5f8" in html
+    assert "--canvas: #0a0c11" in html
     assert "report-grid" in html
     assert "panel" in html
     assert "primary-nav" in html

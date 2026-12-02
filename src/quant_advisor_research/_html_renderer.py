@@ -102,15 +102,15 @@ SITE_BASE_CSS = """
       --accent-ink: #ffffff;
       --accent-soft: #edf4ff;
       --focus: #0066e6;
-      --ok: #0e8a57;       --ok-bg: #e9f7f0;
-      --warn: #b46906;     --warn-bg: #fef5e6;
-      --bad: #c92a42;      --bad-bg: #fdecef;
+      --ok: #0c6e46;       --ok-bg: #e9f7f0;
+      --warn: #8f5100;     --warn-bg: #fef5e6;
+      --bad: #b02238;      --bad-bg: #fdecef;
       --unk: #5c6578;      --unk-bg: #eef0f4;
       --info: #0058cc;     --info-bg: #edf4ff;
       --shadow-card: 0 1px 2px rgba(17, 19, 24, 0.04), 0 10px 28px -14px rgba(17, 19, 24, 0.09);
       --serif: "Source Serif 4", "Source Serif Pro", "IBM Plex Serif", Georgia, "Noto Serif SC", "Songti SC", serif;
       --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, sans-serif;
-      --mono: ui-monospace, "SF Mono", "SFMono-Regular", "IBM Plex Mono", Menlo, Consolas, monospace;
+      --mono: ui-monospace, "SF Mono", "SFMono-Regular", "IBM Plex Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
       --measure: 72ch;
     }
     html[data-theme="dark"] {
@@ -181,7 +181,6 @@ SITE_BASE_CSS = """
     .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 999px; overflow: hidden; background: var(--surface-2); padding: 2px; gap: 2px; }
     .seg button { font: 500 13px/1 var(--sans); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px;
       padding: 6px 11px; cursor: pointer; min-height: 28px; transition: background 150ms ease, color 150ms ease; }
-    .seg button + button { border-left: 0; }
     .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
     .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .primary-nav { background: var(--surface); border-bottom: 1px solid var(--rule); }
@@ -201,9 +200,9 @@ SITE_BASE_CSS = """
     h1 { font: 600 30px/1.25 var(--serif); margin: 0 0 10px; letter-spacing: -.005em; }
     h2 { font: 600 19px/1.35 var(--serif); margin: 0; }
     h3 { font: 600 15px/1.4 var(--sans); margin: 0; }
-    .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow-card); overflow: hidden; }
+    .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow-card); }
     .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 20px;
-      border-bottom: 1px solid var(--rule); }
+      border-bottom: 1px solid var(--rule); border-radius: 16px 16px 0 0; }
     .panel-head .aside { color: var(--ink-3); font-size: 13px; }
     .panel-body { padding: 18px 20px; }
     .section { margin-top: 22px; }
