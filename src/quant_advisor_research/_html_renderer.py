@@ -361,6 +361,10 @@ SITE_MEDIA_CSS = """
 METHOD_DOC_URL = (
     "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/docs/system-design.zh-CN.md"
 )
+METHOD_DOC_URL_EN = (
+    "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/docs/system-design.md"
+)
+MAIN_SITE_URL = "/"
 
 CADENCE_LABELS_EN = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
 
@@ -999,16 +1003,20 @@ def render_theme_momentum_html(report: dict[str, Any]) -> str:
     """
 
 def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumbs: str = "") -> str:
-    nav_items = (
-        ("index.html", "latest", _t("最新", "Latest")),
-        ("archive.html", "archive", _t("归档", "Archive")),
-        (METHOD_DOC_URL, "method", _t("方法说明", "Method") + '<span class="ext" aria-hidden="true">↗</span>'),
-        ("feed.xml", "rss", "RSS"),
-    )
-    links = []
-    for href, key, label in nav_items:
-        current_attr = ' aria-current="page"' if key == current else ""
-        links.append(f'<li><a href="{html.escape(href, quote=True)}"{current_attr}>{label}</a></li>')
+    latest_attr = ' aria-current="page"' if current == "latest" else ""
+    archive_attr = ' aria-current="page"' if current == "archive" else ""
+    rss_attr = ' aria-current="page"' if current == "rss" else ""
+    links = [
+        f'<li><a href="index.html"{latest_attr}>{_t("最新", "Latest")}</a></li>',
+        f'<li><a href="archive.html"{archive_attr}>{_t("归档", "Archive")}</a></li>',
+        (
+            f'<li>'
+            f'<a data-l="zh" lang="zh-CN" href="{html.escape(METHOD_DOC_URL, quote=True)}"><span>方法说明</span><span class="ext" aria-hidden="true">↗</span></a>'
+            f'<a data-l="en" lang="en" href="{html.escape(METHOD_DOC_URL_EN, quote=True)}"><span>Method</span><span class="ext" aria-hidden="true">↗</span></a>'
+            f'</li>'
+        ),
+        f'<li><a href="feed.xml"{rss_attr}>RSS</a></li>',
+    ]
     title_zh_attr = html.escape(title_zh, quote=True)
     title_en_attr = html.escape(title_en, quote=True)
     return f"""<!doctype html>
@@ -1057,8 +1065,9 @@ def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumb
   <ul>
     <li><a href="index.html">{_t("最新报告", "Latest report")}</a></li>
     <li><a href="archive.html">{_t("历史归档", "Archive")}</a></li>
-    <li><a href="{METHOD_DOC_URL}">{_t("方法说明（系统设计文档，中文）", "Method (system design document, in Chinese)")}</a></li>
+    <li><a data-l="zh" lang="zh-CN" href="{METHOD_DOC_URL}">方法说明（系统设计文档，中文）</a><a data-l="en" lang="en" href="{METHOD_DOC_URL_EN}">Method (system design document)</a></li>
     <li><a href="feed.xml">{_t("RSS 订阅", "RSS feed")}</a></li>
+    <li><a href="{MAIN_SITE_URL}">{_t("QuantStrategyLab 主站", "QuantStrategyLab Home")}</a></li>
   </ul>
 </div></footer>
 <script>{SITE_SCRIPT_JS}</script>
