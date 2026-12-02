@@ -1003,16 +1003,19 @@ def render_theme_momentum_html(report: dict[str, Any]) -> str:
     """
 
 def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumbs: str = "") -> str:
+    latest_attr = ' aria-current="page"' if current == "latest" else ""
+    archive_attr = ' aria-current="page"' if current == "archive" else ""
+    rss_attr = ' aria-current="page"' if current == "rss" else ""
     links = [
-        f'<li><a href="index.html"{" aria-current=\"page\"" if current == "latest" else ""}>{_t("最新", "Latest")}</a></li>',
-        f'<li><a href="archive.html"{" aria-current=\"page\"" if current == "archive" else ""}>{_t("归档", "Archive")}</a></li>',
+        f'<li><a href="index.html"{latest_attr}>{_t("最新", "Latest")}</a></li>',
+        f'<li><a href="archive.html"{archive_attr}>{_t("归档", "Archive")}</a></li>',
         (
             f'<li>'
             f'<a data-l="zh" lang="zh-CN" href="{html.escape(METHOD_DOC_URL, quote=True)}"><span>方法说明</span><span class="ext" aria-hidden="true">↗</span></a>'
             f'<a data-l="en" lang="en" href="{html.escape(METHOD_DOC_URL_EN, quote=True)}"><span>Method</span><span class="ext" aria-hidden="true">↗</span></a>'
             f'</li>'
         ),
-        f'<li><a href="feed.xml"{" aria-current=\"page\"" if current == "rss" else ""}>RSS</a></li>',
+        f'<li><a href="feed.xml"{rss_attr}>RSS</a></li>',
     ]
     title_zh_attr = html.escape(title_zh, quote=True)
     title_en_attr = html.escape(title_en, quote=True)
