@@ -2015,7 +2015,16 @@ def build_advisory_report(
         theme_momentum_path,
         market_confirmation_path,
     )
-    data_quality_warnings = dedupe(data_quality_warnings + ai_quality_warnings + theme_quality_warnings)
+    extra_quality_warnings: list[str] = []
+    if events and not accepted_entity_events(events):
+        extra_quality_warnings.append("political_events_no_company_entity_matches")
+    if market_confirmation_path and not any(
+        item.data_source != "theme_momentum_fallback" for item in market_confirmations.values()
+    ):
+        extra_quality_warnings.append("market_confirmation_fallback_only")
+    data_quality_warnings = dedupe(
+        data_quality_warnings + ai_quality_warnings + theme_quality_warnings + extra_quality_warnings
+    )
 
     events_by_symbol: dict[str, list[Event]] = defaultdict(list)
     for event in events:
