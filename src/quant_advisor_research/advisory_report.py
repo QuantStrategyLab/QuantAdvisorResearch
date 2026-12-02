@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from .artifacts import input_digest_for_payloads, write_report_manifest
 from .contracts import ALLOWED_CADENCES, validate_advisory_report
 from .csv_utils import read_csv_rows, read_csv_rows_bytes
+from .recommendation_reason import format_empty_recommendation_line
 from .time_contract import (
     REPORT_EXPIRY_DAYS,
     ContextFreshness,
@@ -1513,7 +1514,7 @@ def horizon_action_for(
             return "watch"
         return "skip"
     if horizon == "long":
-        if score >= HORIZON_RECOMMEND_THRESHOLDS["long"] and long_context_score >= 0.55 and (medium_context_score >= 0.35 or source_score >= 0.35):
+        if score >= HORIZON_RECOMMEND_THRESHOLDS["long"] and long_context_score >= 0.50 and (medium_context_score >= 0.35 or source_score >= 0.35):
             return "recommend"
         if score >= 0.45 and long_context_score >= 0.35:
             return "watch"
@@ -1607,6 +1608,7 @@ def build_final_decisions(
     market_confirmations = market_confirmations or {}
     symbols = sorted(set(rec_by_symbol) | set(theme_context))
     picks: list[dict[str, Any]] = []
+    evaluated_candidates: list[dict[str, Any]] = []
     horizon_summary = {
         horizon: {"max_score": None, "threshold": threshold}
         for horizon, threshold in HORIZON_RECOMMEND_THRESHOLDS.items()
@@ -1628,6 +1630,13 @@ def build_final_decisions(
         long_context_score = as_float(score_components.get("long_context"))
         market_score = score_components.get("market_confirmation")
         horizon_actions = horizon_actions_for(horizon_scores)
+        evaluated_candidates.append(
+            {
+                "symbol": symbol,
+                "horizon_scores": horizon_scores,
+                "horizon_actions": horizon_actions,
+            }
+        )
         selected_horizon, action = primary_horizon_from_actions(horizon_scores, horizon_actions)
         if action == "skip":
             continue
@@ -1734,6 +1743,16 @@ def build_final_decisions(
         )
         for horizon in ("short", "medium", "long")
     }
+    ranked_evaluated_by_horizon = {
+        horizon: sorted(
+            evaluated_candidates,
+            key=lambda candidate: (
+                -as_float(candidate.get("horizon_scores", {}).get(horizon, {}).get("score")),
+                str(candidate.get("symbol", "")),
+            ),
+        )
+        for horizon in ("short", "medium", "long")
+    }
     horizon_rankings = {
         horizon: [
             {
@@ -1741,7 +1760,7 @@ def build_final_decisions(
                 "score": item["horizon_scores"][horizon]["score"],
                 "action": item["horizon_actions"][horizon],
             }
-            for item in ranked_by_horizon[horizon][:max_recommendations]
+            for item in ranked_evaluated_by_horizon[horizon][:max_recommendations]
         ]
         for horizon in ("short", "medium", "long")
     }
@@ -2123,7 +2142,13 @@ def render_markdown(report: dict[str, Any]) -> str:
             symbols = ", ".join(horizon_buckets.get(horizon, [])) or "暂无系统结论"
             lines.append(f"- {label}({HORIZON_WINDOWS[horizon]}): {symbols}")
         lines.append("")
-        for pick in final_decisions.get("recommendations", []):
+        recommendations_list = final_decisions.get("recommendations", [])
+        if not recommendations_list:
+            empty_reason = format_empty_recommendation_line(report, lang="zh")
+            if empty_reason:
+                lines.append(empty_reason)
+                lines.append("")
+        for pick in recommendations_list:
             lines.extend(
                 [
                     f"### {pick.get('symbol')} - {pick.get('action_label')}",
