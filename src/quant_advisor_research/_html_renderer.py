@@ -448,6 +448,8 @@ SITE_MEDIA_CSS = """
       .toc { position: static; }
       .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .facts div { border-bottom: 1px solid var(--rule); }
+      /* An odd last cell spans the row instead of leaving half of it empty. */
+      .facts div:last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
     @media (max-width: 640px) {
       body { font-size: 15px; }
