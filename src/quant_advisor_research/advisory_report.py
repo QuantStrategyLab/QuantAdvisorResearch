@@ -19,6 +19,7 @@ from .contracts import ALLOWED_CADENCES, validate_advisory_report
 from .csv_utils import read_csv_rows, read_csv_rows_bytes
 from .recommendation_reason import format_empty_recommendation_line
 from .time_contract import (
+    AI_SIGNAL_MAX_AGE_DAYS,
     REPORT_EXPIRY_DAYS,
     ContextFreshness,
     assess_context_freshness,
@@ -1915,7 +1916,7 @@ def build_advisory_report(
         report_as_of=as_of_date,
         reference_time=report_bounds.reference_time,
         report_generated_at=report_bounds.generated_at,
-        max_age_days=REPORT_EXPIRY_DAYS,
+        max_age_days=AI_SIGNAL_MAX_AGE_DAYS,
     )
     ai_freshness_payload: Mapping[str, Any] | None = None
     ai_quality_warnings: list[str] = []
@@ -1938,7 +1939,7 @@ def build_advisory_report(
                     report_as_of=as_of_date,
                     reference_time=report_bounds.reference_time,
                     report_generated_at=report_bounds.generated_at,
-                    max_age_days=REPORT_EXPIRY_DAYS,
+                    max_age_days=AI_SIGNAL_MAX_AGE_DAYS,
                 )
                 ai_source_artifact = str(ai_signal_path)
                 if ai_freshness_result.valid:
