@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import json
 import subprocess
+import sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from quant_advisor_research import build_pipeline as build_pipeline_module
 from quant_advisor_research.advisory_report import build_advisory_report
 from quant_advisor_research.build_pipeline import build_advisory_artifacts
 from quant_advisor_research.contracts import validate_advisory_report
+from scripts import refresh_upstream_context as refresh
 
 
 def write_base_inputs(tmp_path: Path) -> tuple[Path, Path]:
@@ -364,7 +366,7 @@ def test_untrusted_ai_signal_does_not_expand_market_universe(tmp_path: Path, mon
 @pytest.mark.parametrize(
     ("updates", "reason"),
     [
-        ({"as_of": "2026-05-20", "generated_at": "2026-05-20T12:00:00Z"}, "stale_as_of"),
+        ({"as_of": "2026-04-19", "generated_at": "2026-04-19T12:00:00Z"}, "stale_as_of"),
         ({"as_of": "2026-05-31"}, "as_of_in_future"),
         ({"generated_at": "2026-05-31T00:00:00.000001Z"}, "generated_after_reference"),
         (
@@ -484,3 +486,117 @@ def test_positive_ai_confidence_is_display_only_for_recommendation_scoring(tmp_p
     assert high_rec["ai_context"]["confidence"] == 1.0
     for field in ("evidence_score", "risk_score", "rating", "score", "long_horizon_ai_score"):
         assert low_rec[field] == high_rec[field]
+
+
+def test_long_horizon_ai_signal_uses_the_monthly_freshness_budget(tmp_path: Path) -> None:
+    payload = valid_v2_signal()
+    payload.update({"as_of": "2026-05-20", "generated_at": "2026-05-20T12:00:00Z"})
+    signal = write_trusted_signal(tmp_path / "monthly-signal", payload)
+
+    report = build_report(tmp_path / "monthly-report", signal)
+
+    freshness = report["freshness"]["ai_signal"]
+    assert freshness["valid"] is True
+    assert freshness["reason"] == "fresh"
+    assert freshness["as_of"] == "2026-05-20"
+    assert "ai_signal_stale_as_of" not in report["summary"]["data_quality_warnings"]
+    assert "AI1" in {item["symbol"] for item in report["recommendations"]}
+    validate_advisory_report(report)
+
+    # Historical v6 reports that recorded an 8-40 day ai_signal as stale_as_of remain valid.
+    historical_report = json.loads(json.dumps(report))
+    historical_report["freshness"]["ai_signal"]["valid"] = False
+    historical_report["freshness"]["ai_signal"]["reason"] = "stale_as_of"
+    validate_advisory_report(historical_report)
+
+
+def _write_theme_builder(repo: Path) -> None:
+    (repo / "src").mkdir(parents=True, exist_ok=True)
+    scripts_dir = repo / "scripts"
+    scripts_dir.mkdir(parents=True, exist_ok=True)
+    (scripts_dir / "build_theme_momentum_snapshot.py").write_text(
+        "\n".join(
+            [
+                "import argparse, json, os",
+                "from pathlib import Path",
+                "p = argparse.ArgumentParser()",
+                "p.add_argument('--as-of')",
+                "p.add_argument('--generated-at')",
+                "p.add_argument('--output')",
+                "a = p.parse_args()",
+                "payload = {'as_of': a.as_of, 'generated_at': a.generated_at}",
+                "for name in ('MARKET_DATA_PROXY_URLS', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY'):",
+                "    payload[name] = os.environ.get(name)",
+                "Path(a.output).write_text(json.dumps(payload), encoding='utf-8')",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_refresh_theme_momentum_forwards_proxy_env_to_isolated_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = tmp_path / "rscp"
+    _write_theme_builder(repo)
+    proxies = {
+        "MARKET_DATA_PROXY_URLS": "http://market-proxy.example:8080",
+        "HTTPS_PROXY": "http://https-proxy.example:8080",
+        "HTTP_PROXY": "http://http-proxy.example:8080",
+        "ALL_PROXY": "socks5://all-proxy.example:1080",
+        "NO_PROXY": "localhost,127.0.0.1",
+    }
+    for name, value in proxies.items():
+        monkeypatch.setenv(name, value)
+    isolated = tmp_path / "build" / "theme_momentum_snapshot.json"
+
+    ok, detail = refresh.refresh_theme_momentum(
+        signal_repo=repo,
+        theme_rel=refresh.DEFAULT_THEME_REL,
+        as_of=dt.date(2026, 12, 5),
+        now=dt.datetime(2026, 12, 6, 13, 0, tzinfo=dt.UTC),
+        python_executable=sys.executable,
+        theme_output_path=isolated,
+    )
+
+    assert ok is True
+    assert detail == "refreshed_as_of_2026-12-05"
+    written = json.loads(isolated.read_text(encoding="utf-8"))
+    assert written["generated_at"] == "2026-12-06T00:00:00Z"
+    assert {name: written[name] for name in proxies} == proxies
+    assert not (repo / refresh.DEFAULT_THEME_REL).exists()
+
+
+def test_refresh_cli_accepts_isolated_theme_output_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for name in ("MARKET_DATA_PROXY_URLS", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(tmp_path)
+    repo = tmp_path / "vendor" / "rscp"
+    _write_theme_builder(repo)
+    isolated = tmp_path / "cli-build" / "theme_momentum_snapshot.json"
+
+    exit_code = refresh.main(
+        [
+            "--as-of",
+            "2026-12-05",
+            "--signal-repo",
+            "vendor/rscp",
+            "--theme-output-path",
+            str(isolated),
+            "--political-repo",
+            str(tmp_path / "missing-political"),
+        ]
+    )
+
+    assert exit_code == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["theme_momentum"] == {"refreshed": True, "detail": "refreshed_as_of_2026-12-05"}
+    assert summary["political_events"]["refreshed"] is False
+    assert isolated.is_file()
+    assert not (repo / refresh.DEFAULT_THEME_REL).exists()
