@@ -2,6 +2,14 @@ name: Republish Advisory Frontend
 
 on:
   workflow_dispatch:
+  # Re-render the published archive when the site renderer changes on main.
+  push:
+    branches: [main]
+    paths:
+      - "src/quant_advisor_research/_html_renderer.py"
+      - "src/quant_advisor_research/publisher.py"
+      - "scripts/republish_existing_site.py"
+      - ".github/workflows/republish_advisory_frontend.yml"
 
 permissions:
   contents: read
