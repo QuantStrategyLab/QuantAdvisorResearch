@@ -112,6 +112,20 @@ SITE_BASE_CSS = """
       --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, sans-serif;
       --mono: ui-monospace, "SF Mono", "SFMono-Regular", "IBM Plex Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
       --measure: 72ch;
+      /* Night masthead/footer and calm card surfaces. */
+      --night: #101820;
+      --night-2: #17222c;
+      --night-ink: #f5f2ea;
+      --night-muted: #b9c0c8;
+      --night-line: #2a3540;
+      --night-accent: #c9a86a;
+      --tint: #eef1f5;
+      --tint-2: #e6ebf2;
+      --meter-track: #d5dbe5;
+      --meter-fill: #2f6f5e;
+      --meter-threshold: #8a5a20;
+      --fw-heading: 400;
+      --fw-label: 500;
     }
     html[data-theme="dark"] {
       color-scheme: dark;
@@ -133,6 +147,17 @@ SITE_BASE_CSS = """
       --unk: #97a1b4;      --unk-bg: #1c2230;
       --info: #6bb0ff;     --info-bg: #172235;
       --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 30px -16px rgba(0, 0, 0, 0.6);
+      --night: #070b0f;
+      --night-2: #0d141a;
+      --night-ink: #f3f1e9;
+      --night-muted: #a9b2bc;
+      --night-line: #22303a;
+      --night-accent: #d8bd86;
+      --tint: #161d28;
+      --tint-2: #1b2431;
+      --meter-track: #2c3746;
+      --meter-fill: #6fbfa9;
+      --meter-threshold: #e0b26a;
     }
     @media (prefers-color-scheme: dark) {
       html[data-theme="auto"] {
@@ -145,6 +170,10 @@ SITE_BASE_CSS = """
         --bad: #fb7185; --bad-bg: #2f141c; --unk: #97a1b4; --unk-bg: #1c2230;
         --info: #6bb0ff; --info-bg: #172235;
         --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 30px -16px rgba(0, 0, 0, 0.6);
+        --night: #070b0f; --night-2: #0d141a; --night-ink: #f3f1e9;
+        --night-muted: #a9b2bc; --night-line: #22303a; --night-accent: #d8bd86;
+        --tint: #161d28; --tint-2: #1b2431;
+        --meter-track: #2c3746; --meter-fill: #6fbfa9; --meter-threshold: #e0b26a;
       }
     }
 
@@ -163,43 +192,59 @@ SITE_BASE_CSS = """
     a:hover { text-decoration-thickness: 2px; }
     :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
     .skip-link { position: absolute; left: 12px; top: -48px; background: var(--accent); color: var(--accent-ink);
-      padding: 8px 12px; z-index: 10; text-decoration: none; font-weight: 600; }
+      padding: 8px 12px; z-index: 10; text-decoration: none; font-weight: 500; }
     .skip-link:focus { top: 8px; }
     .num, time, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: .93em; }
     .wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
 
-    /* Header */
-    .utility { background: var(--surface); border-bottom: 1px solid var(--rule); }
+    /* Night masthead */
+    header.masthead, header { background: var(--night); color: var(--night-ink); }
+    .utility { background: var(--night); border-bottom: 1px solid var(--night-line); color: var(--night-ink); }
     .utility .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
-    .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--night-ink); text-decoration: none; }
     .brand svg { width: 26px; height: 26px; display: block; }
-    .mark-plate { fill: var(--accent); } .mark-bar { fill: var(--surface); } .mark-bar-accent { fill: #4fb3a7; }
-    .brand-name { font-weight: 650; letter-spacing: .01em; }
-    .brand-sep { width: 1px; height: 18px; background: var(--rule-strong); }
-    .brand-unit { color: var(--ink-2); font-size: 14px; }
+    .mark-plate { fill: var(--night-accent); } .mark-bar { fill: var(--night); } .mark-bar-accent { fill: var(--night-ink); }
+    .brand-name { font-weight: 500; letter-spacing: .01em; }
+    .brand-sep { width: 1px; height: 18px; background: var(--night-line); }
+    .brand-unit { color: var(--night-muted); font-size: 14px; }
     .controls { display: flex; gap: 10px; align-items: center; }
-    .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 999px; overflow: hidden; background: var(--surface-2); padding: 2px; gap: 2px; }
-    .seg button { font: 500 13px/1 var(--sans); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px;
+    .seg { display: inline-flex; border: 1px solid var(--night-line); border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .05); padding: 2px; gap: 2px; }
+    .seg button { font: 500 13px/1 var(--sans); color: var(--night-muted); background: transparent; border: 0; border-radius: 999px;
       padding: 6px 11px; cursor: pointer; min-height: 28px; transition: background 150ms ease, color 150ms ease; }
-    .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+    .seg button[aria-pressed="true"] { background: rgba(255, 255, 255, .14); color: var(--night-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
     .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .primary-nav { background: var(--surface); border-bottom: 1px solid var(--rule); }
+    .primary-nav { background: var(--night-2); border-bottom: 1px solid var(--night-line); }
     .primary-nav ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
-    .primary-nav a { display: inline-block; padding: 11px 12px; color: var(--ink-2); text-decoration: none; font-size: 14px;
+    .primary-nav a { display: inline-block; padding: 11px 12px; color: var(--night-muted); text-decoration: none; font-size: 14px;
       border-bottom: 2px solid transparent; }
-    .primary-nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-    .primary-nav a:hover { color: var(--ink); }
-    .ext { font-size: 11px; color: var(--ink-3); margin-left: 2px; }
-    .research-strip { background: var(--surface-2); border-bottom: 1px solid var(--rule); color: var(--ink-2); font-size: 12.5px; }
+    .primary-nav a[aria-current="page"] { color: var(--night-ink); border-bottom-color: var(--night-accent); font-weight: 500; }
+    .primary-nav a:hover { color: var(--night-ink); }
+    .ext { font-size: 11px; color: var(--night-muted); margin-left: 2px; }
+    .research-strip { background: var(--night); border-bottom: 1px solid var(--night-line); color: var(--night-muted); font-size: 12.5px; }
     .research-strip .wrap { padding-top: 7px; padding-bottom: 7px; display: flex; gap: 14px; flex-wrap: wrap; }
-    .research-strip b { color: var(--ink); font-weight: 600; letter-spacing: .04em; }
+    .research-strip b { color: var(--night-accent); font-weight: var(--fw-label); letter-spacing: .04em; }
+
+    /* Provenance strip: one quiet dot per source, colour only for stale/failed. */
+    .provenance { background: var(--surface); border-bottom: 1px solid var(--rule); }
+    .provenance .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 8px; padding-bottom: 8px;
+      color: var(--ink-3); font-size: 12.5px; }
+    .prov-window { color: var(--ink-2); font-weight: var(--fw-label); letter-spacing: .04em; }
+    .prov-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; }
+    .prov-item { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); min-width: 0; }
+    .prov-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); opacity: .55; flex: none; }
+    .prov-item[data-state="stale"] { color: var(--warn); }
+    .prov-item[data-state="stale"] .prov-dot { background: var(--warn); opacity: 1; }
+    .prov-item[data-state="failed"] { color: var(--bad); }
+    .prov-item[data-state="failed"] .prov-dot { background: var(--bad); opacity: 1; }
+    .prov-item[data-state="unknown"] .prov-dot { background: transparent; border: 1px solid var(--ink-3); opacity: 1; }
 
     /* Page sections */
     main { padding: 28px 0 48px; }
-    .overline { font: 600 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
-    h1 { font: 600 30px/1.25 var(--serif); margin: 0 0 10px; letter-spacing: -.005em; }
-    h2 { font: 600 19px/1.35 var(--serif); margin: 0; }
-    h3 { font: 600 15px/1.4 var(--sans); margin: 0; }
+    .overline { font: 500 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
+    h1 { font: var(--fw-heading) 30px/1.25 var(--serif); margin: 0 0 10px; letter-spacing: -.005em; }
+    h2 { font: var(--fw-heading) 19px/1.35 var(--serif); margin: 0; }
+    h3 { font: var(--fw-heading) 15px/1.4 var(--sans); margin: 0; }
+    strong, b { font-weight: var(--fw-label); }
     .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow-card); }
     .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 20px;
       border-bottom: 1px solid var(--rule); border-radius: 16px 16px 0 0; }
@@ -218,7 +263,7 @@ SITE_BASE_CSS = """
     .facts dd { margin: 3px 0 0; font-size: 14px; color: var(--ink); }
 
     /* Status badges: always text + glyph, never colour alone */
-    .badge { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/1 var(--sans); letter-spacing: .01em;
+    .badge { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--sans); letter-spacing: .01em;
       padding: 5px 10px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
     .facts .badge { white-space: normal; line-height: 1.3; padding-block: 3.2px; min-height: 24px; }
     .badge::before { content: ""; width: 7px; height: 7px; display: inline-block; flex: none; }
@@ -232,7 +277,7 @@ SITE_BASE_CSS = """
     .notice { border: 1px solid var(--rule); border-left: 4px solid var(--unk); background: var(--surface); padding: 12px 16px;
       border-radius: 2px; margin: 0 0 18px; }
     .notice p { margin: 0; } .notice p + p { margin-top: 4px; }
-    .notice strong { font-weight: 650; }
+    .notice strong { font-weight: 500; }
     .n-warn { border-left-color: var(--warn); background: var(--warn-bg); }
     .n-bad { border-left-color: var(--bad); background: var(--bad-bg); }
     .n-info { border-left-color: var(--info); background: var(--info-bg); }
@@ -241,26 +286,67 @@ SITE_BASE_CSS = """
     /* Tables */
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-bottom: 1px solid var(--rule); }
-    thead th { font: 600 12px/1.3 var(--sans); color: var(--ink-3); letter-spacing: .04em; background: var(--surface-2); }
+    thead th { font: 500 12px/1.3 var(--sans); color: var(--ink-3); letter-spacing: .04em; background: var(--surface-2); }
     tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
     td.num, th.num { text-align: right; white-space: nowrap; }
-    .hz-name { font-weight: 650; }
+    .hz-name { font-weight: 500; }
     .hz-window { color: var(--ink-3); font-size: 13px; display: block; }
-    .sym { font: 600 13.5px/1 var(--mono); padding: 4px 7px; border: 1px solid var(--rule-strong); border-radius: 3px;
+    .sym { font: 500 13.5px/1 var(--mono); padding: 4px 7px; border: 1px solid var(--rule-strong); border-radius: 3px;
       display: inline-block; margin: 0 6px 6px 0; color: var(--ink); background: var(--surface-2); }
     .none { color: var(--ink-2); }
     .reason { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
     .gate { color: var(--ink-3); }
     .footnote { color: var(--ink-3); font-size: 12.5px; padding: 10px 20px 14px; margin: 0; border-top: 1px solid var(--rule); }
 
-    /* Footer */
-    footer { border-top: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); font-size: 13px; }
+    /* Footer: night band matching the masthead. */
+    footer { border-top: 1px solid var(--night-line); background: var(--night); color: var(--night-muted); font-size: 13px; }
     footer .wrap { padding-top: 22px; padding-bottom: 28px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; }
     footer p { margin: 0 0 6px; }
+    footer a { color: var(--night-ink); }
     footer ul { list-style: none; margin: 0; padding: 0; }
     footer li { margin-bottom: 4px; }
-    .disclaimer { font-size: 13.5px; color: var(--ink-2); max-width: var(--measure); }
+    .disclaimer { font-size: 13.5px; color: var(--night-muted); max-width: var(--measure); }
     .disclaimer p { margin: 0 0 8px; }
+    .disclaimer strong { color: var(--night-ink); }
+
+    /* Hover/focus/tap tips replace visible method and threshold paragraphs. */
+    .tip { position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: help; color: var(--ink-2);
+      text-decoration: underline dotted; text-underline-offset: 3px; }
+    .tip-body { display: none; position: absolute; z-index: 30; left: 0; top: calc(100% + 6px); width: max-content;
+      max-width: min(320px, calc(100vw - 32px)); padding: 8px 10px; background: var(--surface); color: var(--ink);
+      border: 1px solid var(--rule-strong); border-radius: 8px; box-shadow: var(--shadow-card);
+      font: 400 12.5px/1.55 var(--sans); text-align: left; white-space: normal; }
+    .tip:hover .tip-body, .tip:focus .tip-body, .tip:focus-within .tip-body, .tip[data-open] .tip-body { display: block; }
+    .tip-body a { color: var(--accent); }
+    .tips { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+    .tips .tip { font-size: 13px; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* Collapsible evidence table inside a surface card. */
+    details.evidence { margin-top: 22px; }
+    details.evidence > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between;
+      gap: 12px; padding: 15px 20px; border-bottom: 1px solid var(--rule); border-radius: 16px 16px 0 0; }
+    details.evidence > summary::-webkit-details-marker { display: none; }
+    details.evidence > summary::after { content: "+"; margin-left: auto; color: var(--ink-3); font: 400 18px/1 var(--sans); }
+    details.evidence[open] > summary::after { content: "−"; }
+    details.evidence > summary .panel-title { font: var(--fw-heading) 19px/1.35 var(--serif); color: var(--ink); }
+    details.evidence > summary .aside { color: var(--ink-3); font-size: 12.5px; }
+    details.evidence table { background: var(--surface); }
+    details.evidence tr.row-stale td, details.evidence tr.row-stale th,
+    details.evidence tr.is-stale td, details.evidence tr.is-stale th { color: var(--ink-3); background: var(--surface-2); }
+    details.evidence tr.row-excluded td, details.evidence tr.row-excluded th,
+    details.evidence tr.is-excluded td, details.evidence tr.is-excluded th { color: var(--ink-3); background: var(--surface-2); }
+    details.evidence tr.row-unknown td, details.evidence tr.row-unknown th { color: var(--ink-3); background: var(--surface-2); }
+    details.evidence tr.row-stale .badge, details.evidence tr.row-excluded .badge,
+    details.evidence tr.row-unknown .badge { opacity: 1; }
+
+    /* Archive sidebar. */
+    .side { display: grid; gap: 16px; }
+    .archive-sidebar { padding: 16px 18px; }
+    .archive-sidebar h2 { font-size: 15px; margin-bottom: 8px; }
+    .archive-sidebar ul { list-style: none; margin: 0; padding: 0; }
+    .archive-sidebar li { margin: 6px 0; }
+    .archive-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
 """
 
 REPORT_PAGE_CSS = """
@@ -270,17 +356,39 @@ REPORT_PAGE_CSS = """
     .toc ol { margin: 0; padding: 14px 20px 14px 36px; }
     .toc li { margin: 4px 0; }
     .report-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 22px; align-items: start; }
-    .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .col { border-right: 1px solid var(--rule); min-width: 0; }
-    .col:last-child { border-right: 0; }
-    .col-head { padding: 14px 18px; border-bottom: 1px solid var(--rule); background: var(--surface-2); }
+    /* Horizon cards are separated by fill, never borders. */
+    .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 20px 18px; }
+    .col, .hz-card { border: 0; background: var(--tint); border-radius: 14px; min-width: 0; overflow: visible; }
+    .col:nth-child(2) { background: var(--tint-2); }
+    .col:last-child { border: 0; }
+    .col-head { padding: 16px 16px 8px; border: 0; background: transparent; }
     .col-head .scoreline { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
-    .col-body { padding: 4px 18px 16px; }
-    .pick { padding: 14px 0; border-bottom: 1px solid var(--rule); }
-    .pick:last-child { border-bottom: 0; }
+    .col-body { padding: 0 16px 14px; }
+    .hz-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .hz-conclusion { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
+    .hz-themes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .theme-tag { display: inline-block; padding: 3px 8px; border-radius: 999px; background: var(--surface);
+      color: var(--ink-2); font-size: 11.5px; line-height: 1.4; }
+    /* Confidence meter: the track uses its own token so it stays visible on tinted cards. */
+    .meter { margin-top: 12px; }
+    .meter-head { display: flex; justify-content: space-between; gap: 8px; font: 500 11.5px/1.4 var(--sans);
+      letter-spacing: .02em; color: var(--ink-3); }
+    .meter-track { position: relative; display: block; height: 6px; margin-top: 5px; border-radius: 999px;
+      background: var(--meter-track); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+    .meter-fill { display: block; height: 100%; width: var(--meter-value, 0%); border-radius: 999px; background: var(--meter-fill); }
+    .meter-threshold { position: absolute; left: var(--meter-threshold, 100%); top: -3px; bottom: -3px; width: 2px;
+      background: var(--meter-threshold); border-radius: 1px; }
+    .meter-threshold::after { content: ""; position: absolute; left: -2px; top: -2px; width: 6px; height: 6px;
+      border-radius: 50%; background: var(--meter-threshold); }
+    .hz-empty { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface); }
+    .hz-empty strong { display: block; font-weight: var(--fw-label); color: var(--ink); }
+    .hz-empty .hz-empty-note { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
+    .pick { padding: 12px 0; border: 0; box-shadow: inset 0 1px 0 var(--rule); }
+    .pick:first-child { box-shadow: none; }
+    .pick:last-child { border: 0; }
     .pick-head { display: flex; align-items: baseline; gap: 10px; }
-    .rank { font: 600 12px/1 var(--mono); color: var(--ink-3); }
-    .pick-sym { font: 650 16px/1.2 var(--mono); }
+    .rank { font: 500 12px/1 var(--mono); color: var(--ink-3); }
+    .pick-sym { font: var(--fw-label) 16px/1.2 var(--mono); }
     .pick-name { color: var(--ink-2); font-size: 13.5px; margin: 2px 0 8px; }
     .pick dl { margin: 0; }
     .pick dt { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
@@ -299,7 +407,7 @@ INDEX_PAGE_CSS = """
     .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
     .actions { display: flex; gap: 12px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
     .btn { display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: var(--accent-ink);
-      text-decoration: none; padding: 9px 14px; border-radius: 3px; font-weight: 600; font-size: 14px; min-height: 40px; }
+      text-decoration: none; padding: 9px 14px; border-radius: 3px; font-weight: 500; font-size: 14px; min-height: 40px; }
     .btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--rule-strong); }
     .recent table td { padding: 10px 16px; }
     .recent a.rowlink { text-decoration: none; color: var(--ink); font-family: var(--mono); }
@@ -321,6 +429,7 @@ SITE_MEDIA_CSS = """
     /* Responsive */
     @media (max-width: 960px) {
       .home-grid, .report-grid { grid-template-columns: minmax(0, 1fr); }
+      .archive-layout { grid-template-columns: minmax(0, 1fr); }
       .toc { position: static; }
       .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .facts div { border-bottom: 1px solid var(--rule); }
@@ -337,8 +446,9 @@ SITE_MEDIA_CSS = """
       .panel-head { flex-direction: column; align-items: flex-start; gap: 4px; }
       .facts div { padding: 10px 16px; }
       .cols { grid-template-columns: minmax(0, 1fr); }
-      .col { border-right: 0; border-bottom: 1px solid var(--rule); }
-      .col:last-child { border-bottom: 0; }
+      .cols { gap: 10px; padding: 12px 16px 16px; }
+      .col { border: 0; }
+      .tip-body { left: auto; right: 0; max-width: calc(100vw - 32px); }
       .toc { display: none; }
       /* Tables become stacked label/value rows; no horizontal scrolling */
       table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -444,6 +554,37 @@ SITE_SCRIPT_JS = """
   apply();
   document.querySelectorAll(".controls[hidden]").forEach(function (c) { c.hidden = false; });
 
+  /* Tips open on hover/focus in CSS; a tap toggles the same state here. */
+  document.addEventListener("click", function (ev) {
+    var tip = ev.target.closest(".tip");
+    document.querySelectorAll(".tip[data-open]").forEach(function (openTip) {
+      if (openTip !== tip) {
+        openTip.removeAttribute("data-open");
+        openTip.setAttribute("aria-expanded", "false");
+      }
+    });
+    if (!tip) return;
+    var open = tip.hasAttribute("data-open");
+    if (open) { tip.removeAttribute("data-open"); } else { tip.setAttribute("data-open", ""); }
+    tip.setAttribute("aria-expanded", open ? "false" : "true");
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") {
+      document.querySelectorAll(".tip[data-open]").forEach(function (tip) {
+        tip.removeAttribute("data-open");
+        tip.setAttribute("aria-expanded", "false");
+      });
+      return;
+    }
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    var focused = document.activeElement;
+    if (!focused || !focused.classList || !focused.classList.contains("tip")) return;
+    ev.preventDefault();
+    var open = focused.hasAttribute("data-open");
+    if (open) { focused.removeAttribute("data-open"); } else { focused.setAttribute("data-open", ""); }
+    focused.setAttribute("aria-expanded", open ? "false" : "true");
+  });
+
   /* The static text always states the expiry instant; JS only adds the state. */
   function updateExpiry() {
     var now = Date.now();
@@ -474,6 +615,139 @@ def _t(zh: Any, en: Any) -> str:
 
 def _not_recorded(zh: str = "未记录", en: str = "Not recorded") -> str:
     return f'<span class="none">{_t(zh, en)}</span>'
+
+
+def _tip(
+    label_zh: str,
+    label_en: str,
+    body_html: str,
+    *,
+    extra_class: str = "",
+) -> str:
+    """A quiet inline label whose note appears on hover, focus or tap."""
+    css = "tip" + (f" {extra_class}" if extra_class else "")
+    tip_id = f"tip-{slug(label_en)}"
+    return (
+        f'<span class="{css}" tabindex="0" role="button" aria-expanded="false" aria-describedby="{tip_id}">'
+        f'<span class="tip-label">{_t(label_zh, label_en)}</span>'
+        f'<span class="tip-body" id="{tip_id}" role="tooltip">{body_html}</span>'
+        "</span>"
+    )
+
+
+def _parse_date(value: Any) -> dt.date | None:
+    text = str(value or "").strip()
+    if len(text) < 10:
+        return None
+    try:
+        return dt.date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+_PROVENANCE_LABELS = {
+    "political_events": ("政策 / 新闻事件", "Political events"),
+    "political_watchlist": ("政策观察名单", "Political watchlist"),
+    "ai_signal": ("AI 研究信号", "AI research signal"),
+    "theme_momentum": ("主题动量快照", "Theme momentum snapshot"),
+    "market_confirmation": ("市场确认", "Market confirmation"),
+}
+_PROVENANCE_RANK = {"ok": 0, "unknown": 1, "stale": 2, "failed": 3}
+_PROVENANCE_WINDOW_DAYS = 40
+
+
+def _provenance_state(report: dict[str, Any], name: str) -> str:
+    """Worst recorded state for one source; never invent an unrecorded status."""
+    state = "ok"
+    freshness = report.get("freshness")
+    entry = freshness.get(name) if isinstance(freshness, dict) else None
+    if isinstance(entry, dict):
+        reason = str(entry.get("reason") or "")
+        if entry.get("present") is False or entry.get("valid") is False:
+            state = "stale" if reason in {"expired", "stale", "stale_as_of"} else "failed"
+        elif reason and reason not in {"fresh", "legacy_expiry_compatibility"}:
+            state = "stale" if "stale" in reason or "expired" in reason else "failed"
+        else:
+            checked = _parse_date(entry.get("as_of")) or _parse_date(entry.get("generated_at"))
+            report_day = _parse_date(report.get("as_of"))
+            if checked and report_day and (report_day - checked).days > _PROVENANCE_WINDOW_DAYS:
+                state = "stale"
+
+    checks = report.get("input_checks")
+    if isinstance(checks, list):
+        for item in checks:
+            if not isinstance(item, dict) or item.get("name") != name:
+                continue
+            status = str(item.get("status") or "unknown")
+            if status in {"missing", "invalid"}:
+                state = "failed" if _PROVENANCE_RANK["failed"] > _PROVENANCE_RANK[state] else state
+            elif status == "stale":
+                state = "stale" if _PROVENANCE_RANK["stale"] > _PROVENANCE_RANK[state] else state
+            elif status in {"unknown", "unverified"} and state == "ok":
+                state = "unknown"
+            checked = _parse_date(item.get("as_of"))
+            report_day = _parse_date(report.get("as_of"))
+            if (
+                status == "available"
+                and checked
+                and report_day
+                and (report_day - checked).days > _PROVENANCE_WINDOW_DAYS
+            ):
+                state = "stale" if _PROVENANCE_RANK["stale"] > _PROVENANCE_RANK[state] else state
+    return state
+
+
+def _provenance_strip(report: dict[str, Any]) -> str:
+    """Render recorded freshness only; an absent source field shows nothing."""
+    names: list[str] = []
+    freshness = report.get("freshness")
+    if isinstance(freshness, dict):
+        # Freshness keys are declared upstream sources; show an unlabelled one
+        # under its own key rather than hiding it from the strip.
+        names.extend(str(name) for name in freshness)
+    checks = report.get("input_checks")
+    if isinstance(checks, list):
+        # Unknown check names may be internal resource identifiers, so only
+        # display the ones with a public label.
+        names.extend(
+            str(item.get("name"))
+            for item in checks
+            if isinstance(item, dict)
+            and str(item.get("name")) in _PROVENANCE_LABELS
+        )
+    names = list(dict.fromkeys(names))
+    if not names:
+        return ""
+
+    items = []
+    for name in names:
+        state = _provenance_state(report, name)
+        zh, en = _PROVENANCE_LABELS.get(name, (name, name))
+        items.append(
+            f'<li class="prov-item prov-{state} is-{state}" data-state="{state}">'
+            f'<span class="prov-dot" aria-hidden="true"></span>'
+            f'<span class="prov-label">{_t(zh, en)}</span></li>'
+        )
+    checked = _format_utc_minute(report.get("generated_at"))
+    check_tip = ""
+    if checked:
+        check_tip = _tip(
+            "检查时间",
+            "Check time",
+            _t("报告生成于 ", "Report generated at ")
+            + f'<span class="num">{html.escape(checked)}</span>',
+            extra_class="prov-check",
+        )
+    return (
+        '<div class="provenance" role="note" data-aria-zh="数据新鲜度" data-aria-en="Data freshness" '
+        'aria-label="数据新鲜度">'
+        '<div class="wrap">'
+        '<span class="prov-window">'
+        f'{_t(f"{_PROVENANCE_WINDOW_DAYS} 天数据新鲜度", f"{_PROVENANCE_WINDOW_DAYS}-day data freshness")}</span>'
+        f'<ul class="prov-list">{"".join(items)}</ul>'
+        f"{check_tip}"
+        "</div></div>"
+    )
 
 
 def _cadence_html(report: dict[str, Any]) -> str:
@@ -864,6 +1138,55 @@ def render_report_lead(report: dict[str, Any]) -> str:
     )
 
 
+def _horizon_themes_html(report: dict[str, Any]) -> str:
+    summary = report.get("summary")
+    theme_ids = summary.get("top_theme_ids", []) if isinstance(summary, dict) else []
+    if not isinstance(theme_ids, list):
+        theme_ids = []
+    labels = [theme_label(theme_id) for theme_id in theme_ids if theme_label(theme_id)]
+    if not labels:
+        return f'<div class="hz-themes"><span class="none">{_t("无主题", "No themes")}</span></div>'
+    tags = "".join(f'<span class="theme-tag">{html.escape(label)}</span>' for label in labels)
+    return f'<div class="hz-themes">{tags}</div>'
+
+
+def _confidence_meter(horizon: str, summary: dict[str, Any] | None) -> str:
+    entry = summary.get(horizon) if isinstance(summary, dict) else None
+    if not isinstance(entry, dict):
+        return ""
+    score = entry.get("max_score")
+    threshold = entry.get("threshold")
+    has_score = isinstance(score, (int, float)) and not isinstance(score, bool)
+    has_threshold = isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
+    if not has_score and not has_threshold:
+        return ""
+    score_value = max(0.0, min(1.0, float(score))) if has_score else None
+    threshold_value = max(0.0, min(1.0, float(threshold))) if has_threshold else None
+    value_pct = f"{score_value * 100:g}%" if score_value is not None else "0%"
+    threshold_pct = f"{threshold_value * 100:g}%" if threshold_value is not None else "100%"
+    score_text = f"{score_value:.2f}" if score_value is not None else ""
+    label_zh = f"置信度 {score_text}" if score_text else "置信度未评估"
+    label_en = f"Confidence {score_text}" if score_text else "Confidence not evaluated"
+    gate_value = f"{threshold_value:.2f}" if threshold_value is not None else ""
+    gate_html = f'<span class="meter-gate">{_t("门槛", "Gate")} <span class="num">{gate_value}</span></span>' if gate_value else ""
+    aria_now = f"{score_value:.3f}" if score_value is not None else "0"
+    aria_zh = "置信度" if score_text else "置信度未评估"
+    aria_en = "Confidence" if score_text else "Confidence not evaluated"
+    style = f"--meter-value: {value_pct}; --meter-threshold: {threshold_pct}"
+    return (
+        f'<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="1" '
+        f'aria-valuenow="{aria_now}" data-aria-zh="{html.escape(aria_zh, quote=True)}" '
+        f'data-aria-en="{html.escape(aria_en, quote=True)}" '
+        f'aria-label="{html.escape(aria_zh, quote=True)}">'
+        f'<div class="meter-head"><span class="meter-score">{_t(label_zh, label_en)}</span>{gate_html}</div>'
+        f'<span class="meter-track" style="{style}">'
+        f'<span class="meter-fill"></span>'
+        f'<span class="meter-threshold"><span class="visually-hidden">'
+        f'{_t("门槛标记", "Threshold mark")}</span></span>'
+        "</span></div>"
+    )
+
+
 def render_final_decisions_html(report: dict[str, Any]) -> str:
     decisions = report.get("final_decisions", {})
     if not decisions:
@@ -873,24 +1196,37 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
     columns = []
     for horizon, _label, _window in HORIZON_COLUMNS:
         (zh_label, en_label), (zh_window, en_window) = _HORIZON_I18N[horizon]
+        horizon_picks = ranked_horizon_picks(final_picks, horizon)
         cards = [
             render_final_card(pick, rank=index, horizon=horizon)
-            for index, pick in enumerate(ranked_horizon_picks(final_picks, horizon), start=1)
+            for index, pick in enumerate(horizon_picks, start=1)
         ]
         body = "".join(cards)
         if not body:
-            # Fresh inputs alone do not prove a candidate ranking was evaluated.
-            # Only claim a below-threshold result when the horizon ranking itself
-            # shows evaluated watch/skip candidates; otherwise stay unknown.
-            reason = (
-                _t("候选未达到推荐门槛。", "Candidates did not meet the gate.")
-                if index_threshold_unmet(report, horizon)
-                else _t("原因见下方输入状态。", "See input status below for the reason.")
-            )
-            body = (
-                f'<p class="empty-col">{_t("本期无推荐", "No recommendation this period")}'
-                f'<span class="reason">{reason}</span></p>'
-            )
+            # Verified wording is itself a claim: it needs the same complete-input
+            # predicate as the verified-empty notice, plus this horizon's evidence.
+            if index_inputs_verified(report) and index_threshold_unmet(report, horizon):
+                body = (
+                    '<div class="hz-empty">'
+                    f'<strong>{_t("已核验 · 空仓观望", "Verified: stay in cash")}</strong>'
+                    f'<span class="hz-empty-note">'
+                    f'{_t("没有候选达到门槛；保持观望，不是交易建议。", "No candidate cleared the gate; staying in cash is not a trade instruction.")}'
+                    "</span></div>"
+                )
+            else:
+                # Fresh inputs alone do not prove a candidate ranking was evaluated,
+                # so an unverified or incomplete result stays conservative.
+                body = (
+                    f'<p class="empty-col">{_t("本期无推荐", "No recommendation this period")}'
+                    f'<span class="reason">{_t("原因见下方输入状态。", "See input status below for the reason.")}</span></p>'
+                )
+        symbols = displayed_horizon_symbols(report, horizon)
+        if symbols:
+            conclusion = "".join(_sym(symbol) for symbol in symbols)
+        elif index_threshold_unmet(report, horizon):
+            conclusion = _t("暂无标的上榜", "No qualifying names")
+        else:
+            conclusion = _t("结论未形成", "No formed conclusion")
         scoreline = ""
         if summary is not None:
             scoreline = (
@@ -899,23 +1235,25 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
             )
         columns.append(
             f"""
-            <section class="col" aria-labelledby="h-{horizon}">
-              <div class="col-head"><h3 id="h-{horizon}">{_t(zh_label, en_label)}
-                <span class="hz-window" style="display:inline">· {_t(zh_window, en_window)}</span></h3>{scoreline}</div>
+            <section class="col hz-card" aria-labelledby="h-{horizon}">
+              <div class="col-head"><div class="hz-head"><h3 id="h-{horizon}">{_t(zh_label, en_label)}
+                <span class="hz-window" style="display:inline">· {_t(zh_window, en_window)}</span></h3></div>
+                <p class="hz-conclusion">{conclusion}</p>{scoreline}
+                {_confidence_meter(horizon, summary)}
+                {_horizon_themes_html(report)}
+              </div>
               <div class="col-body">{body}</div>
             </section>
             """
         )
-    footnote = ""
-    if summary is not None:
-        footnote = (
-            '<p class="footnote">'
-            + _t(
-                "分数达到门槛本身不构成推荐。“未评估”不等于 0。",
-                "Meeting the score gate alone is not a recommendation. “Not evaluated” is not zero.",
-            )
-            + "</p>"
-        )
+    threshold_tip = _tip(
+        "门槛说明",
+        "Gate note",
+        _t(
+            "分数达到门槛本身不构成推荐。“未评估”不等于 0。",
+            "Meeting the score gate alone is not a recommendation. “Not evaluated” is not zero.",
+        ),
+    )
     aside = _t(
         "仅列出最终公开推荐；观察名单与溢出候选不在此列",
         "Final public picks only; watchlist and overflow candidates are excluded",
@@ -925,7 +1263,7 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
       <div class="panel-head"><h2 id="conclusions-h">{_t("按周期的最终结论", "Final conclusions by horizon")}</h2>
         <span class="aside">{aside}</span></div>
       <div class="cols">{''.join(columns)}</div>
-      {footnote}
+      <div class="panel-body tips">{threshold_tip}</div>
     </section>
     """
 
@@ -1004,7 +1342,15 @@ def render_theme_momentum_html(report: dict[str, Any]) -> str:
     </section>
     """
 
-def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumbs: str = "") -> str:
+def _page_chrome(
+    *,
+    title_zh: str,
+    title_en: str,
+    current: str,
+    body: str,
+    crumbs: str = "",
+    provenance: str = "",
+) -> str:
     latest_attr = ' aria-current="page"' if current == "latest" else ""
     archive_attr = ' aria-current="page"' if current == "archive" else ""
     rss_attr = ' aria-current="page"' if current == "rss" else ""
@@ -1033,7 +1379,7 @@ def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumb
 </head>
 <body>
 <a class="skip-link" href="#content">{_t("跳至正文", "Skip to content")}</a>
-<header>
+<header class="masthead">
   <div class="utility"><div class="wrap">
     <a class="brand" href="index.html">
       {render_site_mark()}
@@ -1054,11 +1400,12 @@ def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumb
     <span><b>{_t("仅供研究", "RESEARCH ONLY")}</b></span>
     <span>{_t("非个性化模型研究输出，不构成投资建议，不提供交易或账户服务。", "Non-personalised model research output. Not investment advice. No trading or account services.")}</span>
   </div></div>
+  {provenance}
 </header>
 <main id="content" tabindex="-1"><div class="wrap">
 {crumbs}{body}
 </div></main>
-<footer><div class="wrap">
+<footer class="site-footer"><div class="wrap">
   <div class="disclaimer" id="disclaimer">
     <p><strong>{_t("免责声明", "Disclaimer")}</strong></p>
     <p>{_t("投资有风险。本站内容为模型研究输出，面向公众、非个性化，不构成投资建议、要约或任何收益承诺。过往研究结论不代表未来表现。", "Investing involves risk. Content on this site is model research output for a general audience. It is not personalised, and it is not investment advice, an offer, or a promise of returns. Past research conclusions do not indicate future results.")}</p>
@@ -1076,6 +1423,17 @@ def _page_chrome(*, title_zh: str, title_en: str, current: str, body: str, crumb
 </body>
 </html>
 """
+
+
+def _row_state_class(status: Any) -> str:
+    text = str(status or "unknown")
+    if text == "stale":
+        return "row-stale"
+    if text in {"missing", "invalid"}:
+        return "row-excluded"
+    if text in {"unknown", "unverified"}:
+        return "row-unknown"
+    return ""
 
 
 def _input_checks_section(report: dict[str, Any]) -> str:
@@ -1113,28 +1471,35 @@ def _input_checks_section(report: dict[str, Any]) -> str:
             )
         else:
             date_html = _not_recorded()
+        row_class = _row_state_class(status)
+        row_attr = f' class="{row_class}"' if row_class else ""
         rows.append(
-            f'<tr><th scope="row" data-h="输入"><span>{_t(name_zh, name_en)}</span>'
+            f'<tr{row_attr}><th scope="row" data-h="输入"><span>{_t(name_zh, name_en)}</span>'
             f'{code_html}</th>'
             f'<td class="status-cell" data-h="状态" data-h-en="Status">{_status_badge_for(status)}</td>'
-            f'<td data-h="数据日期" data-h-en="Data as of">{date_html}</td>'
+            f'<td class="num" data-h="数据日期" data-h-en="Data as of">{date_html}</td>'
             f'<td data-h="说明（来源原文）" data-h-en="Detail (source code)"><code>{html.escape(detail)}</code></td></tr>'
         )
     if rows:
         table = (
-            '<table class="stack"><thead><tr>'
+            '<table class="stack evidence-table"><thead><tr>'
             f'<th scope="col">{_t("输入", "Input")}</th><th scope="col">{_t("状态", "Status")}</th>'
-            f'<th scope="col">{_t("数据日期", "Data as of")}</th><th scope="col">{_t("说明", "Detail")}</th>'
+            f'<th scope="col" class="num">{_t("数据日期", "Data as of")}</th>'
+            f'<th scope="col">{_t("说明", "Detail")}</th>'
             f'</tr></thead><tbody>{"".join(rows)}</tbody></table>'
         )
     else:
         table = f'<div class="panel-body muted">{_t("未声明输入检查。", "No input checks were declared.")}</div>'
+    # The conservative empty state points here, so open the evidence when the
+    # page's own inputs are not fully verified.
+    open_attr = "" if index_inputs_verified(report) else " open"
     return f"""
-    <section class="panel section" id="inputs" aria-labelledby="inputs-h">
-      <div class="panel-head"><h2 id="inputs-h">{_t("输入状态", "Input status")}</h2></div>
+    <details class="panel evidence section" id="inputs"{open_attr}>
+      <summary><span class="panel-title" id="inputs-h">{_t("输入状态", "Input status")}</span>
+        <span class="aside">{_t("证据表", "Evidence table")}</span></summary>
       {table}
       <div class="legend small muted">{_t("“可用”对 CSV 输入表示已成功解析，不代表已核验新鲜度。未记录的日期不会用报告日期代替。", "“Available” for CSV inputs means parsed, not freshness-verified. Unrecorded dates are never replaced with the report date.")}</div>
-    </section>
+    </details>
     """
 
 
@@ -1155,13 +1520,16 @@ def _sources_section(report: dict[str, Any]) -> str:
                 f'<span class="num">{html.escape(fetched)}</span>' if fetched
                 else _not_recorded("未抓取", "Not fetched")
             )
+            row_class = _row_state_class(status)
+            row_attr = f' class="{row_class}"' if row_class else ""
             rows.append(
-                f'<tr><td data-h="链接" data-h-en="Link"><a class="src-url" '
+                f'<tr{row_attr}>'
+                f'<td data-h="链接" data-h-en="Link"><a class="src-url" '
                 f'href="{html.escape(url, quote=True)}" rel="nofollow noopener noreferrer">'
                 f"{html.escape(url)}</a></td>"
                 f'<td data-h="类型" data-h-en="Type"><code>{html.escape(source_type)}</code></td>'
                 f'<td class="status-cell" data-h="状态" data-h-en="Status">{_status_badge_for(status)}</td>'
-                f'<td data-h="抓取时间" data-h-en="Fetched">{fetched_html}</td></tr>'
+                f'<td class="num" data-h="抓取时间" data-h-en="Fetched">{fetched_html}</td></tr>'
             )
         table = (
             '<table class="stack"><thead><tr>'
@@ -1181,12 +1549,33 @@ def _sources_section(report: dict[str, Any]) -> str:
 
 
 def _method_disclaimer_section() -> str:
+    method_note = _t(
+        "结论来自主题动量、市场确认与政策 / 新闻证据的模型组合；完整方法、样本期与免责声明见方法说明。",
+        "Conclusions combine theme momentum, market confirmation and policy/news evidence; "
+        "the full method, sample period and disclaimer are in the method documentation.",
+    )
+    visible_line = _t(
+        "本报告为非个性化研究输出，不构成投资建议；方法与免责声明见本节。",
+        "This report is non-personalised research output and not investment advice; "
+        "the method and disclaimer are in this section.",
+    )
     return f"""
     <section class="panel section" id="disclaimer-sec" aria-labelledby="disc-h">
       <div class="panel-head"><h2 id="disc-h">{_t("方法与免责声明", "Method and disclaimer")}</h2></div>
-      <div class="panel-body disclaimer">
-        <p>{_t("结论来自主题动量、市场确认与政策 / 新闻证据的模型组合，详见", "Conclusions combine theme momentum, market confirmation and policy/news evidence; see the")} <a href="{METHOD_DOC_URL}">{_t("方法说明", "method documentation")}</a>{_t("。", " (in Chinese).")}</p>
-        <p>{_t("本报告为非个性化研究输出，不构成投资建议，不包含仓位、配置比例或收益承诺。", "This report is non-personalised research output. It is not investment advice and contains no position sizes, allocations or return promises.")}</p>
+      <div class="panel-body">
+        <p class="method-line small muted">{visible_line}</p>
+        <div class="tips">
+          {_tip("方法说明", "Method", method_note)}
+          <a class="method-link" href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "Method documentation")}</a>
+          {_tip(
+              "免责声明",
+              "Disclaimer",
+              _t(
+                  "本报告为非个性化研究输出，不构成投资建议，不包含仓位、配置比例或收益承诺。",
+                  "This report is non-personalised research output. It is not investment advice and contains no position sizes, allocations or return promises.",
+              ),
+          )}
+        </div>
       </div></section>
     """
 
@@ -1251,9 +1640,18 @@ def render_report_html(report: dict[str, Any]) -> str:
         </section>
     """
     body = f"""<div class="report-grid">
-      <nav class="panel toc" data-aria-zh="本页目录" data-aria-en="On this page" aria-label="本页目录">
-        <div class="panel-head"><h2 style="font-size:15px">{_t("本页目录", "On this page")}</h2></div>
-        <ol>{toc}</ol></nav>
+      <div class="side">
+        <nav class="panel toc" data-aria-zh="本页目录" data-aria-en="On this page" aria-label="本页目录">
+          <div class="panel-head"><h2 style="font-size:15px">{_t("本页目录", "On this page")}</h2></div>
+          <ol>{toc}</ol></nav>
+        <aside class="panel archive-sidebar" aria-labelledby="archive-side-h">
+          <h2 id="archive-side-h">{_t("归档", "Archive")}</h2>
+          <ul>
+            <li><a href="archive.html">{_t("全部历史报告", "All reports")}</a></li>
+            <li><a href="feed.xml">{_t("RSS 订阅", "RSS feed")}</a></li>
+          </ul>
+        </aside>
+      </div>
       <article>
         <p class="overline">{_cadence_html(report)} {_t("研究复盘", "research review")}</p>
         <h1>{_t(f"智慧投顾研究{cadence_zh}复盘", f"Advisory Research — {cadence_en} Review")}</h1>
@@ -1264,7 +1662,14 @@ def render_report_html(report: dict[str, Any]) -> str:
         {_sources_section(report)}
         {_method_disclaimer_section()}
       </article></div>"""
-    return _page_chrome(title_zh=title_zh, title_en=title_en, current="", body=body, crumbs=crumbs)
+    return _page_chrome(
+        title_zh=title_zh,
+        title_en=title_en,
+        current="",
+        body=body,
+        crumbs=crumbs,
+        provenance=_provenance_strip(report),
+    )
 
 
 def horizon_summary_symbols(report: dict[str, Any], horizon: str) -> list[str]:
@@ -1366,12 +1771,16 @@ def render_index_horizons(report: dict[str, Any]) -> str:
     note = ""
     if summary is not None:
         note = (
-            '<p class="footnote">'
-            + _t(
-                "最高分覆盖全部已评估候选；分数达到门槛本身不构成推荐，组件、新鲜度与市场确认门槛仍然适用。“未评估”表示本周期没有评估候选，不等于 0。",
-                "Max score covers all evaluated candidates. Meeting the score gate alone is not a recommendation; component, freshness and market-confirmation gates still apply. “Not evaluated” means no candidate was evaluated — it is not zero.",
+            '<div class="panel-body tips">'
+            + _tip(
+                "门槛说明",
+                "Gate note",
+                _t(
+                    "最高分覆盖全部已评估候选；分数达到门槛本身不构成推荐，组件、新鲜度与市场确认门槛仍然适用。“未评估”表示本周期没有评估候选，不等于 0。",
+                    "Max score covers all evaluated candidates. Meeting the score gate alone is not a recommendation; component, freshness and market-confirmation gates still apply. “Not evaluated” means no candidate was evaluated — it is not zero.",
+                ),
             )
-            + "</p>"
+            + "</div>"
         )
     return (
         f'<table class="stack"><thead><tr>{head}</tr></thead>'
@@ -1531,7 +1940,13 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
         f'<p class="lead muted" style="margin-bottom:22px">{_t("将主题动量、市场确认与政策 / 新闻证据整理为按周期划分的研究结论。所有结论为非个性化研究输出。", "Theme momentum, market confirmation and policy/news evidence, organised into research conclusions by horizon. All conclusions are non-personalised research output.")}</p>'
     )
     body = intro + banner + f'<div class="home-grid">{main}{aside}</div>'
-    return _page_chrome(title_zh="智慧投顾研究系统", title_en="Advisory Research", current="latest", body=body)
+    return _page_chrome(
+        title_zh="智慧投顾研究系统",
+        title_en="Advisory Research",
+        current="latest",
+        body=body,
+        provenance=_provenance_strip(latest) if latest is not None else "",
+    )
 
 
 def _published_picks(report: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1565,6 +1980,18 @@ def render_archive_card(report: dict[str, Any]) -> str:
     )
 
 
+def _archive_sidebar() -> str:
+    return (
+        '<aside class="panel archive-sidebar" aria-labelledby="archive-side-h">'
+        f'<h2 id="archive-side-h">{_t("归档", "Archive")}</h2>'
+        "<ul>"
+        f'<li><a href="index.html">{_t("最新报告", "Latest report")}</a></li>'
+        f'<li><a href="feed.xml">{_t("RSS 订阅", "RSS feed")}</a></li>'
+        f'<li><a href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "Method")}</a></li>'
+        "</ul></aside>"
+    )
+
+
 def render_archive_html(reports: list[dict[str, Any]]) -> str:
     sorted_reports = sorted(reports, key=lambda item: item["as_of"], reverse=True)
     intro = (
@@ -1574,10 +2001,11 @@ def render_archive_html(reports: list[dict[str, Any]]) -> str:
     )
     if not sorted_reports:
         body = intro + (
+            '<div class="archive-layout"><div>'
             '<section class="panel section"><div class="panel-body">'
             f'<h2>{_t("暂无报告", "No reports yet")}</h2>'
             f'<p class="muted" style="margin:6px 0 0">{_t("报告发布后会按月份列在这里。", "Reports will be listed here by month once published.")}</p>'
-            "</div></section>"
+            f"</div></section></div>{_archive_sidebar()}</div>"
         )
         return _page_chrome(
             title_zh="历史归档 - 智慧投顾研究系统",
@@ -1620,13 +2048,14 @@ def render_archive_html(reports: list[dict[str, Any]]) -> str:
     body = (
         intro
         + f'<p class="small muted">{_t(f"共 {total} 份报告", f"{total} reports")}</p>'
-        + "".join(sections)
+        + f'<div class="archive-layout"><div>{"".join(sections)}</div>{_archive_sidebar()}</div>'
     )
     return _page_chrome(
         title_zh="历史归档 - 智慧投顾研究系统",
         title_en="Archive - Advisory Research",
         current="archive",
         body=body,
+        provenance=_provenance_strip(sorted_reports[0]) if sorted_reports else "",
     )
 
 

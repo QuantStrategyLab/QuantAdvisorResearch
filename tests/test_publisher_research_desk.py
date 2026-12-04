@@ -569,7 +569,7 @@ def test_f1_stale_momentum_is_not_described_as_unstable_ranking() -> None:
     assert "Theme momentum could not be used" in lead
 
 
-def test_f1_healthy_zero_pick_control_keeps_below_gate_conclusion() -> None:
+def test_f1_healthy_zero_pick_shows_verified_stay_in_cash_not_conservative_wording() -> None:
     from quant_advisor_research.publisher import index_inputs_verified
 
     report = _f1_healthy_report()
@@ -583,7 +583,7 @@ def test_f1_healthy_zero_pick_control_keeps_below_gate_conclusion() -> None:
     assert "空结果本身就是结论" in notice
     assert _INCOMPLETE_NOTICE_ZH not in report_page
     assert notice == _empty_notice(render_index_html([report]))
-    assert report_page.split('id="conclusions"', 1)[1].count("候选未达到推荐门槛") == 3
+    assert report_page.split('id="conclusions"', 1)[1].count("已核验 · 空仓观望") == 3
 
 
 def test_f1_verified_inputs_missing_rankings_stay_unknown_on_report() -> None:
@@ -658,6 +658,8 @@ def _assert_unverified_everywhere(report: dict, label: str) -> None:
         assert "候选未达到推荐门槛" not in page, label
         assert "Candidates did not meet the" not in page, label
     conclusions = report_page.split('id="conclusions"', 1)[1]
+    assert "已核验 · 空仓观望" not in conclusions, label
+    assert "Verified: stay in cash" not in conclusions, label
     assert conclusions.count("本期无推荐") == 3, label
     assert index_page.count("本期无推荐") == 3, label
 
@@ -739,7 +741,7 @@ def test_r1_available_checks_do_not_override_untrusted_or_stale_freshness() -> N
         _assert_unverified_everywhere(report, label)
 
 
-def test_r1_fully_healthy_zero_pick_keeps_below_gate_conclusion_everywhere() -> None:
+def test_r1_fully_healthy_zero_pick_shows_verified_stay_in_cash_everywhere() -> None:
     from quant_advisor_research.publisher import index_inputs_verified
 
     report = _f1_healthy_report()
@@ -753,7 +755,7 @@ def test_r1_fully_healthy_zero_pick_keeps_below_gate_conclusion_everywhere() -> 
     assert 'class="notice n-info"' in notice
     assert _VERIFIED_NOTICE_ZH in notice and _VERIFIED_NOTICE_EN in notice
     assert notice == _empty_notice(index_page)
-    assert report_page.split('id="conclusions"', 1)[1].count("候选未达到推荐门槛") == 3
+    assert report_page.split('id="conclusions"', 1)[1].count("已核验 · 空仓观望") == 3
     assert index_page.count("候选未达到推荐门槛。") == 3
     for page in (report_page, index_page):
         assert _INCOMPLETE_NOTICE_ZH not in page and _INCOMPLETE_NOTICE_EN not in page
