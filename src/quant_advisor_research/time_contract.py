@@ -8,6 +8,10 @@ from typing import Any, Mapping
 
 
 REPORT_EXPIRY_DAYS = 7
+# The shadow ai_signal publishes monthly. Forty days covers a full calendar
+# month plus a weekend/holiday publishing buffer. Any explicit signal
+# expires_at still takes precedence in assess_context_freshness.
+AI_SIGNAL_MAX_AGE_DAYS = 40
 _VERSION_BY_SCHEMA = {"5": "model_recommendations.v5", "6": "model_recommendations.v6"}
 
 

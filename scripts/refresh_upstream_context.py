@@ -29,6 +29,13 @@ from quant_advisor_research.time_contract import canonical_reference_time  # noq
 
 DEFAULT_THEME_REL = "data/output/theme_momentum_snapshot.json"
 DEFAULT_POLITICAL_REL = "data/live/political_events.csv"
+PROXY_ENV_VARS = (
+    "MARKET_DATA_PROXY_URLS",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+)
 
 
 def target_snapshot_generated_at(as_of: dt.date, *, now: dt.datetime | None = None) -> str:
@@ -40,6 +47,10 @@ def target_snapshot_generated_at(as_of: dt.date, *, now: dt.datetime | None = No
 
 def _with_pythonpath(src_dir: Path) -> dict[str, str]:
     env = dict(os.environ)
+    for name in PROXY_ENV_VARS:
+        value = os.environ.get(name)
+        if value is not None:
+            env[name] = value
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing}" if existing else str(src_dir)
     return env
@@ -52,14 +63,16 @@ def refresh_theme_momentum(
     as_of: dt.date,
     now: dt.datetime | None = None,
     python_executable: str = sys.executable,
+    theme_output_path: str | Path | None = None,
 ) -> tuple[bool, str]:
     if not theme_rel or Path(theme_rel).as_posix() != DEFAULT_THEME_REL:
         return False, "skipped_custom_path"
+    signal_repo = Path(signal_repo).resolve()
     script = signal_repo / "scripts" / "build_theme_momentum_snapshot.py"
     if not script.is_file():
         return False, "builder_script_missing"
 
-    destination = signal_repo / theme_rel
+    destination = Path(theme_output_path).resolve() if theme_output_path is not None else signal_repo / theme_rel
     generated_at = target_snapshot_generated_at(as_of, now=now)
     with tempfile.TemporaryDirectory(prefix="qar-theme-refresh-") as temp_dir:
         staged = Path(temp_dir) / "theme_momentum_snapshot.json"
@@ -194,6 +207,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--theme-momentum-rel", default=DEFAULT_THEME_REL, help="Theme momentum path inside signal repo")
     parser.add_argument("--political-repo", default="../political-events", help="Checked-out political events repo path")
     parser.add_argument("--political-events-rel", default=DEFAULT_POLITICAL_REL, help="Events CSV path inside political repo")
+    parser.add_argument(
+        "--theme-output-path",
+        default=None,
+        help="Optional isolated output path for theme_momentum_snapshot.json (default: inside signal repo)",
+    )
     args = parser.parse_args(argv)
 
     as_of = dt.date.fromisoformat(args.as_of.strip())
@@ -201,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         signal_repo=Path(args.signal_repo),
         theme_rel=args.theme_momentum_rel,
         as_of=as_of,
+        theme_output_path=Path(args.theme_output_path) if args.theme_output_path else None,
     )
     political_ok, political_detail = refresh_political_events(
         political_repo=Path(args.political_repo),
