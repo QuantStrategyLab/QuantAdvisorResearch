@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .time_contract import (
+    AI_SIGNAL_MAX_AGE_DAYS,
     REPORT_EXPIRY_DAYS,
     TimeContractError,
     assess_context_freshness,
@@ -174,6 +175,7 @@ def _validate_v6_freshness(
         declared = isinstance(declared_artifact, str) and bool(declared_artifact.strip())
         if declared != item["present"]:
             raise AdvisoryValidationError("source_artifact_freshness_mismatch")
+        max_age_days = AI_SIGNAL_MAX_AGE_DAYS if name == "ai_signal" else REPORT_EXPIRY_DAYS
         if not item["present"]:
             if item["valid"] or any(key in item for key in ("as_of", "generated_at", "expires_at")):
                 raise AdvisoryValidationError("freshness_state_incoherent")
@@ -182,7 +184,7 @@ def _validate_v6_freshness(
                 report_as_of=report_as_of,
                 reference_time=reference_time,
                 report_generated_at=report_generated_at,
-                max_age_days=REPORT_EXPIRY_DAYS,
+                max_age_days=max_age_days,
             )
         else:
             required = ("as_of", "generated_at") + (() if legacy else ("expires_at",))
@@ -196,7 +198,7 @@ def _validate_v6_freshness(
                 report_as_of=report_as_of,
                 reference_time=reference_time,
                 report_generated_at=report_generated_at,
-                max_age_days=REPORT_EXPIRY_DAYS,
+                max_age_days=max_age_days,
                 allow_legacy_expiry=True,
             )
         structural_reasons = {
@@ -206,7 +208,28 @@ def _validate_v6_freshness(
         if result.reason in structural_reasons:
             raise AdvisoryValidationError("freshness_assessment_invalid")
         if item["present"] != result.present or item["valid"] != result.valid:
-            raise AdvisoryValidationError("freshness_state_incoherent")
+            # Preserve backwards compatibility for historical v6 reports that marked
+            # an 8-40 day monthly ai_signal as stale_as_of under the legacy 7-day cap.
+            if (
+                name == "ai_signal"
+                and item["present"]
+                and not item["valid"]
+                and reason == "stale_as_of"
+            ):
+                legacy_result = assess_context_freshness(
+                    item,
+                    report_as_of=report_as_of,
+                    reference_time=reference_time,
+                    report_generated_at=report_generated_at,
+                    max_age_days=REPORT_EXPIRY_DAYS,
+                    allow_legacy_expiry=True,
+                )
+                if not legacy_result.valid and legacy_result.reason == "stale_as_of":
+                    result = legacy_result
+                else:
+                    raise AdvisoryValidationError("freshness_state_incoherent")
+            else:
+                raise AdvisoryValidationError("freshness_state_incoherent")
         if reason != result.reason:
             raise AdvisoryValidationError("freshness_reason_mismatch")
         if result.as_of is not None and dt.date.fromisoformat(item["as_of"]) != result.as_of:
