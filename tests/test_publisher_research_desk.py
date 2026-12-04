@@ -583,7 +583,7 @@ def test_f1_healthy_zero_pick_control_keeps_below_gate_conclusion() -> None:
     assert "空结果本身就是结论" in notice
     assert _INCOMPLETE_NOTICE_ZH not in report_page
     assert notice == _empty_notice(render_index_html([report]))
-    assert report_page.split('id="conclusions"', 1)[1].count("候选未达到推荐门槛") == 3
+    assert report_page.split('id="conclusions"', 1)[1].count("已核验 · 空仓观望") == 3
 
 
 def test_f1_verified_inputs_missing_rankings_stay_unknown_on_report() -> None:
@@ -753,7 +753,7 @@ def test_r1_fully_healthy_zero_pick_keeps_below_gate_conclusion_everywhere() -> 
     assert 'class="notice n-info"' in notice
     assert _VERIFIED_NOTICE_ZH in notice and _VERIFIED_NOTICE_EN in notice
     assert notice == _empty_notice(index_page)
-    assert report_page.split('id="conclusions"', 1)[1].count("候选未达到推荐门槛") == 3
+    assert report_page.split('id="conclusions"', 1)[1].count("已核验 · 空仓观望") == 3
     assert index_page.count("候选未达到推荐门槛。") == 3
     for page in (report_page, index_page):
         assert _INCOMPLETE_NOTICE_ZH not in page and _INCOMPLETE_NOTICE_EN not in page
