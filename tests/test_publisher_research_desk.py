@@ -569,7 +569,7 @@ def test_f1_stale_momentum_is_not_described_as_unstable_ranking() -> None:
     assert "Theme momentum could not be used" in lead
 
 
-def test_f1_healthy_zero_pick_control_keeps_below_gate_conclusion() -> None:
+def test_f1_healthy_zero_pick_shows_verified_stay_in_cash_not_conservative_wording() -> None:
     from quant_advisor_research.publisher import index_inputs_verified
 
     report = _f1_healthy_report()
@@ -658,6 +658,8 @@ def _assert_unverified_everywhere(report: dict, label: str) -> None:
         assert "候选未达到推荐门槛" not in page, label
         assert "Candidates did not meet the" not in page, label
     conclusions = report_page.split('id="conclusions"', 1)[1]
+    assert "已核验 · 空仓观望" not in conclusions, label
+    assert "Verified: stay in cash" not in conclusions, label
     assert conclusions.count("本期无推荐") == 3, label
     assert index_page.count("本期无推荐") == 3, label
 
@@ -739,7 +741,7 @@ def test_r1_available_checks_do_not_override_untrusted_or_stale_freshness() -> N
         _assert_unverified_everywhere(report, label)
 
 
-def test_r1_fully_healthy_zero_pick_keeps_below_gate_conclusion_everywhere() -> None:
+def test_r1_fully_healthy_zero_pick_shows_verified_stay_in_cash_everywhere() -> None:
     from quant_advisor_research.publisher import index_inputs_verified
 
     report = _f1_healthy_report()

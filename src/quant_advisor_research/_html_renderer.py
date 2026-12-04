@@ -232,18 +232,18 @@ SITE_BASE_CSS = """
     .prov-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; }
     .prov-item { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); min-width: 0; }
     .prov-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); opacity: .55; flex: none; }
-    .prov-item[data-state="stale"], .prov-item.is-stale, .prov-item.prov-stale { color: var(--warn); }
-    .prov-item[data-state="stale"] .prov-dot, .prov-item.is-stale .prov-dot, .prov-item.prov-stale .prov-dot { background: var(--warn); opacity: 1; }
-    .prov-item[data-state="failed"], .prov-item.is-failed, .prov-item.prov-failed { color: var(--bad); }
-    .prov-item[data-state="failed"] .prov-dot, .prov-item.is-failed .prov-dot, .prov-item.prov-failed .prov-dot { background: var(--bad); opacity: 1; }
-    .prov-item[data-state="unknown"] .prov-dot, .prov-item.is-unknown .prov-dot { background: transparent; border: 1px solid var(--ink-3); opacity: 1; }
+    .prov-item[data-state="stale"] { color: var(--warn); }
+    .prov-item[data-state="stale"] .prov-dot { background: var(--warn); opacity: 1; }
+    .prov-item[data-state="failed"] { color: var(--bad); }
+    .prov-item[data-state="failed"] .prov-dot { background: var(--bad); opacity: 1; }
+    .prov-item[data-state="unknown"] .prov-dot { background: transparent; border: 1px solid var(--ink-3); opacity: 1; }
 
     /* Page sections */
     main { padding: 28px 0 48px; }
     .overline { font: 500 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
-    h1 { font: var(--fw-heading) 30px/1.25 var(--serif); font-weight: 400; margin: 0 0 10px; letter-spacing: -.005em; }
-    h2 { font: var(--fw-heading) 19px/1.35 var(--serif); font-weight: 400; margin: 0; }
-    h3 { font: var(--fw-heading) 15px/1.4 var(--sans); font-weight: 400; margin: 0; }
+    h1 { font: var(--fw-heading) 30px/1.25 var(--serif); margin: 0 0 10px; letter-spacing: -.005em; }
+    h2 { font: var(--fw-heading) 19px/1.35 var(--serif); margin: 0; }
+    h3 { font: var(--fw-heading) 15px/1.4 var(--sans); margin: 0; }
     strong, b { font-weight: var(--fw-label); }
     .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow-card); }
     .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 20px;
@@ -329,15 +329,16 @@ SITE_BASE_CSS = """
     details.evidence > summary::-webkit-details-marker { display: none; }
     details.evidence > summary::after { content: "+"; margin-left: auto; color: var(--ink-3); font: 400 18px/1 var(--sans); }
     details.evidence[open] > summary::after { content: "−"; }
-    details.evidence > summary .panel-title { font: var(--fw-heading) 19px/1.35 var(--serif); font-weight: 400; color: var(--ink); }
+    details.evidence > summary .panel-title { font: var(--fw-heading) 19px/1.35 var(--serif); color: var(--ink); }
     details.evidence > summary .aside { color: var(--ink-3); font-size: 12.5px; }
-    details.evidence .panel-body { padding: 0; overflow: hidden; border-radius: 0 0 16px 16px; }
     details.evidence table { background: var(--surface); }
     details.evidence tr.row-stale td, details.evidence tr.row-stale th,
     details.evidence tr.is-stale td, details.evidence tr.is-stale th { color: var(--ink-3); background: var(--surface-2); }
     details.evidence tr.row-excluded td, details.evidence tr.row-excluded th,
     details.evidence tr.is-excluded td, details.evidence tr.is-excluded th { color: var(--ink-3); background: var(--surface-2); }
-    details.evidence tr.row-stale .badge, details.evidence tr.row-excluded .badge { opacity: 1; }
+    details.evidence tr.row-unknown td, details.evidence tr.row-unknown th { color: var(--ink-3); background: var(--surface-2); }
+    details.evidence tr.row-stale .badge, details.evidence tr.row-excluded .badge,
+    details.evidence tr.row-unknown .badge { opacity: 1; }
 
     /* Archive sidebar. */
     .side { display: grid; gap: 16px; }
@@ -357,7 +358,7 @@ REPORT_PAGE_CSS = """
     .report-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 22px; align-items: start; }
     /* Horizon cards are separated by fill, never borders. */
     .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 20px 18px; }
-    .col, .hz-card, .horizon-card { border: 0; background: var(--tint); border-radius: 14px; min-width: 0; overflow: visible; }
+    .col, .hz-card { border: 0; background: var(--tint); border-radius: 14px; min-width: 0; overflow: visible; }
     .col:nth-child(2) { background: var(--tint-2); }
     .col:last-child { border: 0; }
     .col-head { padding: 16px 16px 8px; border: 0; background: transparent; }
@@ -365,21 +366,21 @@ REPORT_PAGE_CSS = """
     .col-body { padding: 0 16px 14px; }
     .hz-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
     .hz-conclusion { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
-    .hz-themes, .card-themes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .hz-themes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
     .theme-tag { display: inline-block; padding: 3px 8px; border-radius: 999px; background: var(--surface);
       color: var(--ink-2); font-size: 11.5px; line-height: 1.4; }
     /* Confidence meter: the track uses its own token so it stays visible on tinted cards. */
-    .meter, .confidence-meter { margin-top: 12px; }
+    .meter { margin-top: 12px; }
     .meter-head { display: flex; justify-content: space-between; gap: 8px; font: 500 11.5px/1.4 var(--sans);
       letter-spacing: .02em; color: var(--ink-3); }
-    .meter-track, .confidence-track { position: relative; display: block; height: 6px; margin-top: 5px; border-radius: 999px;
+    .meter-track { position: relative; display: block; height: 6px; margin-top: 5px; border-radius: 999px;
       background: var(--meter-track); box-shadow: inset 0 0 0 1px var(--rule-strong); }
     .meter-fill { display: block; height: 100%; width: var(--meter-value, 0%); border-radius: 999px; background: var(--meter-fill); }
-    .meter-threshold, .threshold-mark { position: absolute; left: var(--meter-threshold, 100%); top: -3px; bottom: -3px; width: 2px;
+    .meter-threshold { position: absolute; left: var(--meter-threshold, 100%); top: -3px; bottom: -3px; width: 2px;
       background: var(--meter-threshold); border-radius: 1px; }
     .meter-threshold::after { content: ""; position: absolute; left: -2px; top: -2px; width: 6px; height: 6px;
       border-radius: 50%; background: var(--meter-threshold); }
-    .hz-empty, .empty-state { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface); }
+    .hz-empty { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface); }
     .hz-empty strong { display: block; font-weight: var(--fw-label); color: var(--ink); }
     .hz-empty .hz-empty-note { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
     .pick { padding: 12px 0; border: 0; box-shadow: inset 0 1px 0 var(--rule); }
@@ -622,18 +623,12 @@ def _tip(
     body_html: str,
     *,
     extra_class: str = "",
-    tip_text: str = "",
 ) -> str:
     """A quiet inline label whose note appears on hover, focus or tap."""
     css = "tip" + (f" {extra_class}" if extra_class else "")
-    native = (
-        f' data-tip="{html.escape(tip_text, quote=True)}" title="{html.escape(tip_text, quote=True)}"'
-        if tip_text
-        else ""
-    )
     tip_id = f"tip-{slug(label_en)}"
     return (
-        f'<span class="{css}" tabindex="0" role="button" aria-expanded="false" aria-describedby="{tip_id}"{native}>'
+        f'<span class="{css}" tabindex="0" role="button" aria-expanded="false" aria-describedby="{tip_id}">'
         f'<span class="tip-label">{_t(label_zh, label_en)}</span>'
         f'<span class="tip-body" id="{tip_id}" role="tooltip">{body_html}</span>'
         "</span>"
@@ -707,13 +702,18 @@ def _provenance_strip(report: dict[str, Any]) -> str:
     names: list[str] = []
     freshness = report.get("freshness")
     if isinstance(freshness, dict):
-        names.extend(str(name) for name in freshness if str(name) in _PROVENANCE_LABELS)
+        # Freshness keys are declared upstream sources; show an unlabelled one
+        # under its own key rather than hiding it from the strip.
+        names.extend(str(name) for name in freshness)
     checks = report.get("input_checks")
     if isinstance(checks, list):
+        # Unknown check names may be internal resource identifiers, so only
+        # display the ones with a public label.
         names.extend(
             str(item.get("name"))
             for item in checks
-            if isinstance(item, dict) and str(item.get("name")) in _PROVENANCE_LABELS
+            if isinstance(item, dict)
+            and str(item.get("name")) in _PROVENANCE_LABELS
         )
     names = list(dict.fromkeys(names))
     if not names:
@@ -722,7 +722,7 @@ def _provenance_strip(report: dict[str, Any]) -> str:
     items = []
     for name in names:
         state = _provenance_state(report, name)
-        zh, en = _PROVENANCE_LABELS[name]
+        zh, en = _PROVENANCE_LABELS.get(name, (name, name))
         items.append(
             f'<li class="prov-item prov-{state} is-{state}" data-state="{state}">'
             f'<span class="prov-dot" aria-hidden="true"></span>'
@@ -737,13 +737,13 @@ def _provenance_strip(report: dict[str, Any]) -> str:
             _t("报告生成于 ", "Report generated at ")
             + f'<span class="num">{html.escape(checked)}</span>',
             extra_class="prov-check",
-            tip_text=f"检查时间：{checked} / Check time: {checked}",
         )
     return (
-        '<div class="provenance" role="note" aria-label="数据新鲜度">'
+        '<div class="provenance" role="note" data-aria-zh="数据新鲜度" data-aria-en="Data freshness" '
+        'aria-label="数据新鲜度">'
         '<div class="wrap">'
-        f'<span class="prov-window" data-window="{_PROVENANCE_WINDOW_DAYS}">'
-        f'{_t(f"{_PROVENANCE_WINDOW_DAYS} 天数据新鲜度", "40-day data freshness")}</span>'
+        '<span class="prov-window">'
+        f'{_t(f"{_PROVENANCE_WINDOW_DAYS} 天数据新鲜度", f"{_PROVENANCE_WINDOW_DAYS}-day data freshness")}</span>'
         f'<ul class="prov-list">{"".join(items)}</ul>'
         f"{check_tip}"
         "</div></div>"
@@ -1150,7 +1150,7 @@ def _horizon_themes_html(report: dict[str, Any]) -> str:
     return f'<div class="hz-themes">{tags}</div>'
 
 
-def _confidence_meter(report: dict[str, Any], horizon: str, summary: dict[str, Any] | None) -> str:
+def _confidence_meter(horizon: str, summary: dict[str, Any] | None) -> str:
     entry = summary.get(horizon) if isinstance(summary, dict) else None
     if not isinstance(entry, dict):
         return ""
@@ -1170,11 +1170,14 @@ def _confidence_meter(report: dict[str, Any], horizon: str, summary: dict[str, A
     gate_value = f"{threshold_value:.2f}" if threshold_value is not None else ""
     gate_html = f'<span class="meter-gate">{_t("门槛", "Gate")} <span class="num">{gate_value}</span></span>' if gate_value else ""
     aria_now = f"{score_value:.3f}" if score_value is not None else "0"
-    aria_label = "置信度" if score_text else "置信度未评估"
+    aria_zh = "置信度" if score_text else "置信度未评估"
+    aria_en = "Confidence" if score_text else "Confidence not evaluated"
     style = f"--meter-value: {value_pct}; --meter-threshold: {threshold_pct}"
     return (
         f'<div class="meter" role="meter" aria-valuemin="0" aria-valuemax="1" '
-        f'aria-valuenow="{aria_now}" aria-label="{html.escape(aria_label, quote=True)}">'
+        f'aria-valuenow="{aria_now}" data-aria-zh="{html.escape(aria_zh, quote=True)}" '
+        f'data-aria-en="{html.escape(aria_en, quote=True)}" '
+        f'aria-label="{html.escape(aria_zh, quote=True)}">'
         f'<div class="meter-head"><span class="meter-score">{_t(label_zh, label_en)}</span>{gate_html}</div>'
         f'<span class="meter-track" style="{style}">'
         f'<span class="meter-fill"></span>'
@@ -1200,8 +1203,9 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
         ]
         body = "".join(cards)
         if not body:
-            # A verified, below-gate horizon is a conclusion, not an error.
-            if index_threshold_unmet(report, horizon):
+            # Verified wording is itself a claim: it needs the same complete-input
+            # predicate as the verified-empty notice, plus this horizon's evidence.
+            if index_inputs_verified(report) and index_threshold_unmet(report, horizon):
                 body = (
                     '<div class="hz-empty">'
                     f'<strong>{_t("已核验 · 空仓观望", "Verified: stay in cash")}</strong>'
@@ -1210,17 +1214,11 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
                     "</span></div>"
                 )
             else:
-                # Fresh inputs alone do not prove a candidate ranking was evaluated.
-                # Only claim a below-threshold result when the horizon ranking itself
-                # shows evaluated watch/skip candidates; otherwise stay unknown.
-                reason = (
-                    _t("候选未达到推荐门槛。", "Candidates did not meet the gate.")
-                    if index_threshold_unmet(report, horizon)
-                    else _t("原因见下方输入状态。", "See input status below for the reason.")
-                )
+                # Fresh inputs alone do not prove a candidate ranking was evaluated,
+                # so an unverified or incomplete result stays conservative.
                 body = (
                     f'<p class="empty-col">{_t("本期无推荐", "No recommendation this period")}'
-                    f'<span class="reason">{reason}</span></p>'
+                    f'<span class="reason">{_t("原因见下方输入状态。", "See input status below for the reason.")}</span></p>'
                 )
         symbols = displayed_horizon_symbols(report, horizon)
         if symbols:
@@ -1241,7 +1239,7 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
               <div class="col-head"><div class="hz-head"><h3 id="h-{horizon}">{_t(zh_label, en_label)}
                 <span class="hz-window" style="display:inline">· {_t(zh_window, en_window)}</span></h3></div>
                 <p class="hz-conclusion">{conclusion}</p>{scoreline}
-                {_confidence_meter(report, horizon, summary)}
+                {_confidence_meter(horizon, summary)}
                 {_horizon_themes_html(report)}
               </div>
               <div class="col-body">{body}</div>
@@ -1431,8 +1429,10 @@ def _row_state_class(status: Any) -> str:
     text = str(status or "unknown")
     if text == "stale":
         return "row-stale"
-    if text in {"missing", "invalid", "unknown", "unverified"}:
+    if text in {"missing", "invalid"}:
         return "row-excluded"
+    if text in {"unknown", "unverified"}:
+        return "row-unknown"
     return ""
 
 
@@ -1490,8 +1490,11 @@ def _input_checks_section(report: dict[str, Any]) -> str:
         )
     else:
         table = f'<div class="panel-body muted">{_t("未声明输入检查。", "No input checks were declared.")}</div>'
+    # The conservative empty state points here, so open the evidence when the
+    # page's own inputs are not fully verified.
+    open_attr = "" if index_inputs_verified(report) else " open"
     return f"""
-    <details class="panel evidence section" id="inputs">
+    <details class="panel evidence section" id="inputs"{open_attr}>
       <summary><span class="panel-title" id="inputs-h">{_t("输入状态", "Input status")}</span>
         <span class="aside">{_t("证据表", "Evidence table")}</span></summary>
       {table}
@@ -1546,27 +1549,33 @@ def _sources_section(report: dict[str, Any]) -> str:
 
 
 def _method_disclaimer_section() -> str:
-    method_body = (
-        _t(
-            "结论来自主题动量、市场确认与政策 / 新闻证据的模型组合，详见",
-            "Conclusions combine theme momentum, market confirmation and policy/news evidence; see the",
-        )
-        + f' <a href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "method documentation")}</a>'
-        + _t("。", " (in Chinese).")
+    method_note = _t(
+        "结论来自主题动量、市场确认与政策 / 新闻证据的模型组合；完整方法、样本期与免责声明见方法说明。",
+        "Conclusions combine theme momentum, market confirmation and policy/news evidence; "
+        "the full method, sample period and disclaimer are in the method documentation.",
+    )
+    visible_line = _t(
+        "本报告为非个性化研究输出，不构成投资建议；方法与免责声明见本节。",
+        "This report is non-personalised research output and not investment advice; "
+        "the method and disclaimer are in this section.",
     )
     return f"""
     <section class="panel section" id="disclaimer-sec" aria-labelledby="disc-h">
       <div class="panel-head"><h2 id="disc-h">{_t("方法与免责声明", "Method and disclaimer")}</h2></div>
-      <div class="panel-body tips">
-        {_tip("方法说明", "Method", method_body)}
-        {_tip(
-            "免责声明",
-            "Disclaimer",
-            _t(
-                "本报告为非个性化研究输出，不构成投资建议，不包含仓位、配置比例或收益承诺。",
-                "This report is non-personalised research output. It is not investment advice and contains no position sizes, allocations or return promises.",
-            ),
-        )}
+      <div class="panel-body">
+        <p class="method-line small muted">{visible_line}</p>
+        <div class="tips">
+          {_tip("方法说明", "Method", method_note)}
+          <a class="method-link" href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "Method documentation")}</a>
+          {_tip(
+              "免责声明",
+              "Disclaimer",
+              _t(
+                  "本报告为非个性化研究输出，不构成投资建议，不包含仓位、配置比例或收益承诺。",
+                  "This report is non-personalised research output. It is not investment advice and contains no position sizes, allocations or return promises.",
+              ),
+          )}
+        </div>
       </div></section>
     """
 
@@ -1978,7 +1987,7 @@ def _archive_sidebar() -> str:
         "<ul>"
         f'<li><a href="index.html">{_t("最新报告", "Latest report")}</a></li>'
         f'<li><a href="feed.xml">{_t("RSS 订阅", "RSS feed")}</a></li>'
-        f'<li><a href="{METHOD_DOC_URL}">{_t("方法说明", "Method")}</a></li>'
+        f'<li><a href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "Method")}</a></li>'
         "</ul></aside>"
     )
 
