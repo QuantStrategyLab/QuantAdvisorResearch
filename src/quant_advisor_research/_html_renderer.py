@@ -33,6 +33,10 @@ HORIZON_COLUMNS = (
 )
 INDEX_HISTORY_LIMIT = 5
 RSS_ITEM_LIMIT = 20
+TREND_WINDOW = 12
+TREND_MIN_POINTS = 3
+SPARKLINE_WIDTH = 120.0
+SPARKLINE_HEIGHT = 40.0
 
 SITE_ICON_FILENAME = "favicon.svg"
 SITE_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
@@ -255,6 +259,10 @@ SITE_BASE_CSS = """
     .small { font-size: 13px; }
     .lead { font-size: 16px; line-height: 1.7; color: var(--ink); max-width: var(--measure); margin: 0; }
 
+    /* Periodical issue line: cadence and report date, plus the issue number when known. */
+    .issue-line { font: 500 12px/1.5 var(--sans); letter-spacing: .06em; color: var(--ink-3);
+      margin: 0 0 8px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
     /* Key facts grid */
     .facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--rule); }
     .facts div { padding: 12px 20px; border-right: 1px solid var(--rule); }
@@ -380,6 +388,13 @@ REPORT_PAGE_CSS = """
       background: var(--meter-threshold); border-radius: 1px; }
     .meter-threshold::after { content: ""; position: absolute; left: -2px; top: -2px; width: 6px; height: 6px;
       border-radius: 50%; background: var(--meter-threshold); }
+    /* 12-issue confidence sparkline: plain 2 px strokes, CSS tokens, no animation. */
+    .sparkline { margin: 10px 0 0; min-width: 0; }
+    .sparkline-svg { display: block; width: 100%; max-width: 100%; height: 40px; overflow: visible; }
+    .sparkline-line { fill: none; stroke: var(--meter-fill); stroke-width: 2; }
+    .sparkline-threshold { stroke: var(--meter-threshold); stroke-width: 2; stroke-dasharray: 3 3; }
+    .sparkline-ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px;
+      font: 500 11px/1.4 var(--sans); color: var(--ink-3); }
     .hz-empty { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface); }
     .hz-empty strong { display: block; font-weight: var(--fw-label); color: var(--ink); }
     .hz-empty .hz-empty-note { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
@@ -753,6 +768,194 @@ def _provenance_strip(report: dict[str, Any]) -> str:
 def _cadence_html(report: dict[str, Any]) -> str:
     cadence = str(report.get("cadence", ""))
     return _t(cadence_label(report), CADENCE_LABELS_EN.get(cadence, cadence.title()))
+
+
+_ISSUE_MONTHS_EN = (
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+)
+
+# How one step between issues is named in the trend end labels.
+_TREND_PERIODS = {
+    "daily": ("天", "day", "days"),
+    "weekly": ("周", "week", "weeks"),
+    "monthly": ("个月", "month", "months"),
+}
+
+
+def _issue_date_texts(value: Any) -> tuple[str, str]:
+    """Recorded report date in the masthead's two locale formats."""
+    day = _parse_date(value)
+    if day is None:
+        text = str(value or "").strip()
+        return text, text
+    return (
+        f"{day.year} 年 {day.month} 月 {day.day} 日",
+        f"{_ISSUE_MONTHS_EN[day.month - 1]} {day.day}, {day.year}",
+    )
+
+
+def issue_number(report: dict[str, Any], reports: list[dict[str, Any]] | None = None) -> int | None:
+    """1-based position among published reports of the same cadence, oldest first.
+
+    Returns None when the caller has no full report list or the report is not in
+    it: a missing number is never guessed.
+    """
+    if not reports:
+        return None
+    cadence = str(report.get("cadence", ""))
+    as_of = str(report.get("as_of", ""))
+    same_cadence = [
+        item
+        for item in reports
+        if isinstance(item, dict) and str(item.get("cadence", "")) == cadence
+    ]
+    same_cadence.sort(key=lambda item: str(item.get("as_of", "")))
+    for position, item in enumerate(same_cadence, start=1):
+        if item is report or (as_of and str(item.get("as_of", "")) == as_of):
+            return position
+    return None
+
+
+def render_issue_masthead(report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None) -> str:
+    """Issue line at the top of a report page or the index lead.
+
+    Without the full published list only cadence and date are shown.
+    """
+    number = issue_number(report, reports)
+    cadence = str(report.get("cadence", ""))
+    cadence_zh = CADENCE_LABELS_ZH.get(cadence, cadence.title())
+    cadence_en = CADENCE_LABELS_EN.get(cadence, cadence.title())
+    date_zh, date_en = _issue_date_texts(report.get("as_of"))
+    zh_parts = [f"第 {number} 期"] if number else []
+    en_parts = [f"Issue {number}"] if number else []
+    zh_parts.extend(part for part in (cadence_zh, date_zh) if part)
+    en_parts.extend(part for part in (cadence_en, date_en) if part)
+    if not zh_parts:
+        return ""
+    return (
+        '<p class="issue-line">'
+        f'<span data-l="zh" lang="zh-CN">{html.escape(" · ".join(zh_parts))}</span>'
+        f'<span data-l="en" lang="en">{html.escape(" · ".join(en_parts))}</span>'
+        "</p>"
+    )
+
+
+def _trend_history(
+    report: dict[str, Any], reports: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Up to TREND_WINDOW same-cadence reports ending with this report."""
+    if not reports:
+        return []
+    cadence = str(report.get("cadence", ""))
+    as_of = str(report.get("as_of", ""))
+    keyed: dict[str, dict[str, Any]] = {}
+    for item in reports:
+        if not isinstance(item, dict) or str(item.get("cadence", "")) != cadence:
+            continue
+        item_as_of = str(item.get("as_of", ""))
+        if as_of and item_as_of and item_as_of > as_of:
+            continue
+        keyed[item_as_of] = item
+    # The page being rendered supplies its own point, not a stale copy.
+    keyed.pop(as_of, None)
+    keyed[as_of] = report
+    ordered = sorted(keyed.values(), key=lambda item: str(item.get("as_of", "")))
+    return ordered[-TREND_WINDOW:]
+
+
+def _trend_scores(
+    report: dict[str, Any], reports: list[dict[str, Any]] | None, horizon: str
+) -> list[float]:
+    scores: list[float] = []
+    for item in _trend_history(report, reports):
+        summary = _horizon_summary(item)
+        entry = summary.get(horizon) if isinstance(summary, dict) else None
+        score = entry.get("max_score") if isinstance(entry, dict) else None
+        if isinstance(score, (int, float)) and not isinstance(score, bool):
+            scores.append(max(0.0, min(1.0, float(score))))
+    return scores
+
+
+def _trend_threshold(report: dict[str, Any], horizon: str) -> float | None:
+    summary = _horizon_summary(report)
+    entry = summary.get(horizon) if isinstance(summary, dict) else None
+    threshold = entry.get("threshold") if isinstance(entry, dict) else None
+    if isinstance(threshold, (int, float)) and not isinstance(threshold, bool):
+        return max(0.0, min(1.0, float(threshold)))
+    return None
+
+
+def _svg_number(value: float) -> str:
+    return f"{value:g}"
+
+
+def render_confidence_sparkline(
+    report: dict[str, Any],
+    horizon: str,
+    *,
+    reports: list[dict[str, Any]] | None = None,
+) -> str:
+    """Inline SVG of this horizon's best score over the last issues, or nothing."""
+    scores = _trend_scores(report, reports, horizon)
+    if len(scores) < TREND_MIN_POINTS:
+        return ""
+    threshold = _trend_threshold(report, horizon)
+    count = len(scores)
+    step = SPARKLINE_WIDTH / (count - 1)
+    # Scale to the observed range (threshold included) so small moves stay visible.
+    values = list(scores) + ([threshold] if threshold is not None else [])
+    low, high = min(values), max(values)
+    pad = max((high - low) * 0.15, 0.02)
+    low, high = max(0.0, low - pad), min(1.0, high + pad)
+    span = (high - low) or 1.0
+
+    def y_of(value: float) -> float:
+        return SPARKLINE_HEIGHT * (1.0 - (value - low) / span)
+
+    points = " ".join(
+        f"{_svg_number(index * step)},{_svg_number(y_of(score))}"
+        for index, score in enumerate(scores)
+    )
+    threshold_line = ""
+    threshold_attr = ""
+    if threshold is not None:
+        threshold_y = _svg_number(y_of(threshold))
+        threshold_attr = f' data-threshold="{threshold:.2f}"'
+        threshold_line = (
+            f'<line class="sparkline-threshold" x1="0" y1="{threshold_y}" '
+            f'x2="{_svg_number(SPARKLINE_WIDTH)}" y2="{threshold_y}" '
+            f'stroke="var(--meter-threshold)" stroke-width="2" stroke-dasharray="3 3" '
+            'vector-effect="non-scaling-stroke"></line>'
+        )
+    if threshold is not None:
+        aria_zh = f"近 {count} 期最高分，门槛 {threshold:.2f}"
+        aria_en = f"Best score over the last {count} issues, gate {threshold:.2f}"
+    else:
+        aria_zh = f"近 {count} 期最高分"
+        aria_en = f"Best score over the last {count} issues"
+    unit_zh, unit_singular, unit_plural = _TREND_PERIODS.get(
+        str(report.get("cadence", "")), ("周", "week", "weeks")
+    )
+    left_zh = f"{count} {unit_zh}前"
+    left_en = f"{count} {unit_singular if count == 1 else unit_plural} ago"
+    return (
+        f'<figure class="sparkline" data-points="{count}"{threshold_attr}>'
+        f'<svg class="sparkline-svg" viewBox="0 0 {_svg_number(SPARKLINE_WIDTH)} '
+        f'{_svg_number(SPARKLINE_HEIGHT)}" preserveAspectRatio="none" role="img" '
+        f'aria-label="{html.escape(aria_zh, quote=True)}" '
+        f'data-aria-zh="{html.escape(aria_zh, quote=True)}" '
+        f'data-aria-en="{html.escape(aria_en, quote=True)}" focusable="false">'
+        f"{threshold_line}"
+        f'<polyline class="sparkline-line" points="{points}" fill="none" '
+        'stroke="var(--meter-fill)" stroke-width="2" '
+        'vector-effect="non-scaling-stroke"></polyline>'
+        "</svg>"
+        f'<figcaption class="sparkline-ends">'
+        f'<span class="sparkline-start">{_t(left_zh, left_en)}</span>'
+        f'<span class="sparkline-end">{_t("本期", "this issue")}</span>'
+        "</figcaption></figure>"
+    )
 
 
 def _format_utc_minute(value: Any) -> str:
@@ -1187,7 +1390,9 @@ def _confidence_meter(horizon: str, summary: dict[str, Any] | None) -> str:
     )
 
 
-def render_final_decisions_html(report: dict[str, Any]) -> str:
+def render_final_decisions_html(
+    report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None
+) -> str:
     decisions = report.get("final_decisions", {})
     if not decisions:
         return ""
@@ -1240,6 +1445,7 @@ def render_final_decisions_html(report: dict[str, Any]) -> str:
                 <span class="hz-window" style="display:inline">· {_t(zh_window, en_window)}</span></h3></div>
                 <p class="hz-conclusion">{conclusion}</p>{scoreline}
                 {_confidence_meter(horizon, summary)}
+                {render_confidence_sparkline(report, horizon, reports=reports)}
                 {_horizon_themes_html(report)}
               </div>
               <div class="col-body">{body}</div>
@@ -1580,7 +1786,9 @@ def _method_disclaimer_section() -> str:
     """
 
 
-def render_report_html(report: dict[str, Any]) -> str:
+def render_report_html(
+    report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None
+) -> str:
     cadence = str(report.get("cadence", ""))
     cadence_zh = cadence_label(report)
     cadence_en = CADENCE_LABELS_EN.get(cadence, cadence.title())
@@ -1653,11 +1861,12 @@ def render_report_html(report: dict[str, Any]) -> str:
         </aside>
       </div>
       <article>
+        {render_issue_masthead(report, reports=reports)}
         <p class="overline">{_cadence_html(report)} {_t("研究复盘", "research review")}</p>
         <h1>{_t(f"智慧投顾研究{cadence_zh}复盘", f"Advisory Research — {cadence_en} Review")}</h1>
         {banner}
         {summary_panel}
-        {render_final_decisions_html(report)}
+        {render_final_decisions_html(report, reports=reports)}
         {_input_checks_section(report)}
         {_sources_section(report)}
         {_method_disclaimer_section()}
@@ -1935,7 +2144,8 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
       </aside>
     """
     intro = (
-        f'<p class="overline">{_t("研究简报", "Research briefing")}</p>'
+        (render_issue_masthead(latest, reports=sorted_reports) if latest is not None else "")
+        + f'<p class="overline">{_t("研究简报", "Research briefing")}</p>'
         f'<h1>{_t("智慧投顾研究", "Advisory Research")}</h1>'
         f'<p class="lead muted" style="margin-bottom:22px">{_t("将主题动量、市场确认与政策 / 新闻证据整理为按周期划分的研究结论。所有结论为非个性化研究输出。", "Theme momentum, market confirmation and policy/news evidence, organised into research conclusions by horizon. All conclusions are non-personalised research output.")}</p>'
     )

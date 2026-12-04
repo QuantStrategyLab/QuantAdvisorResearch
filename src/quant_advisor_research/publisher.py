@@ -420,7 +420,7 @@ def publish_reports(
     written: list[Path] = []
     for report in reports:
         path = output / report_filename(report)
-        path.write_text(render_report_html(report), encoding="utf-8")
+        path.write_text(render_report_html(report, reports=reports), encoding="utf-8")
         written.append(path)
     icon_path = output / SITE_ICON_FILENAME
     icon_path.write_text(SITE_ICON_SVG, encoding="utf-8")
