@@ -4,9 +4,12 @@ import datetime as dt
 
 from copy import deepcopy
 from pathlib import Path
+import json
 import re
+from importlib import resources
 
 from quant_advisor_research.advisory_report import build_advisory_report, write_json
+from quant_advisor_research._html_renderer import SITE_ICON_HEAD
 from quant_advisor_research.publisher import (
     publish_reports,
     render_archive_html,
@@ -19,6 +22,18 @@ from quant_advisor_research.publisher import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def assert_site_icons_published(site: Path) -> None:
+    source = resources.files("quant_advisor_research") / "site_icons"
+    packaged = {entry.name: entry.read_bytes() for entry in source.iterdir() if entry.is_file()}
+    assert len(packaged) == 11
+    icons_dir = site / "assets" / "icons"
+    assert {path.name for path in icons_dir.iterdir()} == set(packaged)
+    for name, data in packaged.items():
+        assert (icons_dir / name).read_bytes() == data
+    manifest = json.loads((icons_dir / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert len(manifest["icons"]) == 3
 
 
 def build_sample_report() -> dict:
@@ -48,7 +63,7 @@ def test_render_report_html_is_direct_public_recommendation_page() -> None:
     assert ">最新</span>" in html
     assert "RSS 订阅" in html
     assert "报告日期" in html
-    assert 'rel="icon" type="image/svg+xml" href="favicon.svg"' in html
+    assert SITE_ICON_HEAD in html
     assert "site-mark" in html
     assert "2–12 周" in html
     assert "来源模式：fixture" not in html
@@ -100,20 +115,20 @@ def test_publish_reports_writes_site_files(tmp_path: Path) -> None:
     filenames = {path.name for path in written}
     assert "index.html" in filenames
     assert "feed.xml" in filenames
-    assert "favicon.svg" in filenames
+    assert "favicon.svg" not in filenames
     assert "archive.html" in filenames
     assert "reports_index.json" in filenames
     assert "2026-05-30-weekly-model-recommendations.html" in filenames
     index_html = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
     archive_html = (tmp_path / "site" / "archive.html").read_text(encoding="utf-8")
-    favicon = (tmp_path / "site" / "favicon.svg").read_text(encoding="utf-8")
     assert "来源：" not in index_html
     assert "阅读完整报告" in index_html
     assert "最终推荐" not in index_html
-    assert 'rel="icon" type="image/svg+xml" href="favicon.svg"' in index_html
+    assert SITE_ICON_HEAD in index_html
+    assert index_html.count('rel="manifest"') == 1
+    assert not (tmp_path / "site" / "favicon.svg").exists()
+    assert_site_icons_published(tmp_path / "site")
     assert "site-mark" in index_html
-    assert "<svg" in favicon
-    assert "#172033" in favicon
     assert "阅读完整报告" in index_html
     assert "历史归档" in index_html
     assert "投资有风险。本站内容为模型研究输出，面向公众、非个性化，不构成投资建议" in index_html

@@ -6,6 +6,7 @@ from copy import deepcopy
 
 from test_publisher import build_sample_report
 
+from quant_advisor_research._html_renderer import SITE_ICON_HEAD
 from quant_advisor_research.contracts import validate_advisory_report
 from quant_advisor_research.publisher import (
     render_archive_html,
@@ -270,7 +271,9 @@ def test_filenames_links_and_method_href_unchanged() -> None:
     for page in (render_index_html([report]), render_report_html(report), render_archive_html([report])):
         assert 'href="archive.html"' in page
         assert 'href="feed.xml"' in page
-        assert 'href="favicon.svg"' in page
+        assert SITE_ICON_HEAD in page
+        assert page.count('rel="manifest"') == 1
+        assert "favicon.svg" not in page
         assert method_url in page
 
 
