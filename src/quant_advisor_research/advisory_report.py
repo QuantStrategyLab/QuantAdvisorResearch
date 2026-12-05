@@ -1881,34 +1881,230 @@ def report_sources(events: list[Event], watchlist: dict[str, WatchlistItem]) -> 
     ]
 
 
+def _build_sector_momentum_outputs(
+    sector_momentum: dict[str, Any],
+    *,
+    max_candidates: int = 12,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build v6-valid recommendations and final_decisions from standalone sector ETF TSMOM."""
+
+    regime = sector_momentum.get("market_regime") or {}
+    regime_label = str(regime.get("label") or "insufficient_data")
+    ranked = [item for item in sector_momentum.get("universe_rankings", []) if isinstance(item, dict)]
+    top_candidates = [item for item in sector_momentum.get("top_candidates", []) if isinstance(item, dict)]
+    top_tickers = {str(item["ticker"]) for item in top_candidates}
+
+    recommendations: list[dict[str, Any]] = []
+    picks: list[dict[str, Any]] = []
+
+    for item in ranked:
+        symbol = str(item.get("ticker", "")).upper()
+        if not symbol:
+            continue
+        tsmom = item.get("tsmom_12m")
+        if not isinstance(tsmom, (int, float)) or isinstance(tsmom, bool):
+            continue
+        positive_trend = bool(item.get("positive_trend"))
+        resid_score = item.get("residual_momentum_score")
+        resid_rank = item.get("residual_momentum_rank")
+        name = str(item.get("name") or symbol)
+        sector_zh = str(item.get("sector_zh") or item.get("sector_en") or "美股行业 ETF")
+        normalized_score = round(clamp(0.50 + float(tsmom), 0.0, 1.0), 3)
+        is_top = symbol in top_tickers
+        rating = "recommend" if is_top else ("watch" if positive_trend else "monitor")
+        tier = "tier_1" if is_top else ("watchlist" if positive_trend else "monitor")
+        tier_label = {"tier_1": "一级观察", "watchlist": "观察名单", "monitor": "跟踪观察"}[tier]
+        tsmom_pct = display_percent(tsmom)
+        resid_text = f"#{resid_rank}（得分 {display_number(resid_score)}）" if resid_rank is not None else "数据不足"
+        reason_line = (
+            f"主模型 TSMOM 12M={tsmom_pct}（{'正向趋势' if positive_trend else '非正向趋势'}），"
+            f"影子模型 Residual Momentum 排名 {resid_text}，SPY 市场状态={regime_label}。"
+        )
+        recommendations.append(
+            {
+                "symbol": symbol,
+                "name": name,
+                "rating": rating,
+                "rating_label": rating_label(rating),
+                "recommendation_tier": tier,
+                "recommendation_tier_label": tier_label,
+                "primary_horizon": "medium",
+                "primary_horizon_label": "中线",
+                "primary_horizon_window": HORIZON_WINDOWS["medium"],
+                "horizon_note": "基于 12 个月时间序列动量（TSMOM）筛选并按周更新。",
+                "suitable_horizons": ["medium"],
+                "suitable_horizon_windows": {"medium": HORIZON_WINDOWS["medium"]},
+                "strategy_style": "macro_context",
+                "score": normalized_score,
+                "evidence_score": 2 if is_top else (1 if positive_trend else 0),
+                "risk_score": 1 if regime_label == "risk_on_trend" else 2,
+                "source_confidence": "medium" if tsmom is not None else "low",
+                "source_confidence_label": "市场价格已验证" if tsmom is not None else "价格样本不足",
+                "reasons": [reason_line],
+                "risk_notes": [f"行业集中度与市场状态（{regime_label}）变化可能导致趋势反转。"],
+                "evidence_refs": [],
+                "review_checklist": [
+                    "核对下一交易日收盘后相对 SPY 的样本外超额收益。",
+                    "核对主模型 TSMOM 与影子模型 Residual Momentum 的排序分歧。",
+                ],
+                "tsmom_12m": tsmom,
+                "residual_momentum_score": resid_score,
+                "residual_momentum_rank": resid_rank,
+            }
+        )
+
+        action = "recommend" if is_top else ("watch" if positive_trend else "skip")
+        horizon_scores = {
+            "short": {"score": round(normalized_score * 0.7, 3), "threshold": 0.72, "components": {}},
+            "medium": {"score": normalized_score, "threshold": 0.50, "components": {"tsmom_12m": tsmom}},
+            "long": {"score": round(normalized_score * 0.85, 3), "threshold": 0.72, "components": {}},
+        }
+        horizon_actions = {
+            "short": "skip",
+            "medium": action,
+            "long": "skip",
+        }
+        picks.append(
+            {
+                "symbol": symbol,
+                "name": name,
+                "action": action,
+                "action_label": final_action_label(action),
+                "primary_horizon": "medium",
+                "primary_horizon_label": "中线",
+                "primary_horizon_window": HORIZON_WINDOWS["medium"],
+                "combined_score": normalized_score,
+                "source_score": 0.0,
+                "momentum_score": normalized_score,
+                "ai_signal_score": 0.0,
+                "medium_context_score": 0.0,
+                "long_context_score": 0.0,
+                "supporting_context": [],
+                "horizon_scores": horizon_scores,
+                "horizon_actions": horizon_actions,
+                "selection_trace": [
+                    f"tsmom_12m={tsmom_pct}",
+                    f"residual_momentum_rank={resid_rank if resid_rank is not None else 'n/a'}",
+                    f"market_regime={regime_label}",
+                ],
+                "business_summary": f"{name}（{sector_zh}，{item.get('exchange', 'NYSE Arca')}）。",
+                "prospect_summary": reason_line,
+                "why_selected": [reason_line],
+                "risk_summary": f"行业 ETF 趋势动量在市场状态切换（当前 {regime_label}）时存在回撤风险。",
+                "tsmom_12m": tsmom,
+                "residual_momentum_score": resid_score,
+                "residual_momentum_rank": resid_rank,
+            }
+        )
+
+    recommendations_out = [pick for pick in picks if pick["action"] == "recommend"]
+    watchlist_out = [pick for pick in picks if pick["action"] == "watch"]
+    med_scores = [pick["horizon_scores"]["medium"]["score"] for pick in picks]
+    horizon_summary = {
+        "short": {
+            "count": 0,
+            "max_score": max((pick["horizon_scores"]["short"]["score"] for pick in picks), default=None),
+            "threshold": 0.72,
+        },
+        "medium": {
+            "count": len(recommendations_out),
+            "max_score": max(med_scores, default=None),
+            "threshold": 0.50,
+        },
+        "long": {
+            "count": 0,
+            "max_score": max((pick["horizon_scores"]["long"]["score"] for pick in picks), default=None),
+            "threshold": 0.72,
+        },
+    }
+    final_decisions = {
+        "method": "Primary TSMOM 12m positive-trend ranking over US sector ETFs with Residual Momentum shadow comparator.",
+        "candidate_count": len(picks),
+        "recommendations": recommendations_out,
+        "watchlist": watchlist_out,
+        "overflow_recommendations": [],
+        "horizon_buckets": {
+            "short": [],
+            "medium": [pick["symbol"] for pick in recommendations_out],
+            "long": [],
+        },
+        "horizon_rankings": {
+            horizon: [
+                {
+                    "symbol": pick["symbol"],
+                    "score": pick["horizon_scores"][horizon]["score"],
+                    "action": pick["horizon_actions"][horizon],
+                }
+                for pick in picks[:max_candidates]
+            ]
+            for horizon in ("short", "medium", "long")
+        },
+        "horizon_action_buckets": {
+            "short": {"recommend": [], "watch": []},
+            "medium": {
+                "recommend": [pick["symbol"] for pick in recommendations_out],
+                "watch": [pick["symbol"] for pick in watchlist_out],
+            },
+            "long": {"recommend": [], "watch": []},
+        },
+        "horizon_summary": horizon_summary,
+        "position_policy": "No target shares, position size, portfolio weight, or account-specific allocation is provided.",
+    }
+    return recommendations[:max_candidates], final_decisions
+
+
 def build_advisory_report(
     *,
     as_of: str,
     cadence: str,
-    political_events_path: str | Path,
-    political_watchlist_path: str | Path,
+    political_events_path: str | Path | None = None,
+    political_watchlist_path: str | Path | None = None,
     ai_signal_path: str | Path | None = None,
     theme_momentum_path: str | Path | None = None,
     market_confirmation_path: str | Path | None = None,
+    sector_momentum: dict[str, Any] | None = None,
     max_candidates: int = 12,
 ) -> dict[str, Any]:
     if cadence not in ALLOWED_CADENCES:
         raise ValueError(f"cadence must be one of: {', '.join(sorted(ALLOWED_CADENCES))}")
     as_of_date = parse_date(as_of)
+    if sector_momentum is not None:
+        if not isinstance(sector_momentum, dict):
+            raise ValueError("sector_momentum must be a mapping")
+        if sector_momentum.get("execution_allowed") is not False:
+            raise ValueError("sector_momentum.execution_allowed must be false")
+        sm_as_of = str(sector_momentum.get("as_of") or "").strip()
+        if sm_as_of and parse_date(sm_as_of) > as_of_date:
+            raise ValueError(f"sector_momentum as_of {sm_as_of} is after report as_of {as_of_date.isoformat()}")
+        sm_benchmark = str(sector_momentum.get("benchmark") or "SPY").strip().upper()
+        if sm_benchmark != "SPY":
+            raise ValueError(f"sector_momentum benchmark must be 'SPY', got {sm_benchmark!r}")
     report_bounds = report_time_bounds(as_of_date, utc_now_iso())
     input_payloads = {
-        "political_events": _snapshot_input(political_events_path, fail_on_unavailable=True),
-        "political_watchlist": _snapshot_input(political_watchlist_path, fail_on_unavailable=True),
+        "political_events": _snapshot_input(political_events_path, fail_on_unavailable=bool(political_events_path)),
+        "political_watchlist": _snapshot_input(
+            political_watchlist_path, fail_on_unavailable=bool(political_watchlist_path)
+        ),
         "ai_signal": _snapshot_input(ai_signal_path, fail_on_unavailable=False),
         "theme_momentum": _snapshot_input(theme_momentum_path, fail_on_unavailable=False),
         "market_confirmation": _snapshot_input(market_confirmation_path, fail_on_unavailable=True),
     }
     events_bytes = input_payloads["political_events"]
     watchlist_bytes = input_payloads["political_watchlist"]
-    if not isinstance(events_bytes, bytes) or not isinstance(watchlist_bytes, bytes):
+    if political_events_path and not isinstance(events_bytes, bytes):
         raise ValueError("required advisory input unavailable")
-    watchlist = load_watchlist(political_watchlist_path, source_bytes=watchlist_bytes)
-    events = load_events(political_events_path, as_of_date, source_bytes=events_bytes)
+    if political_watchlist_path and not isinstance(watchlist_bytes, bytes):
+        raise ValueError("required advisory input unavailable")
+    watchlist = (
+        load_watchlist(political_watchlist_path, source_bytes=watchlist_bytes)
+        if political_watchlist_path and isinstance(watchlist_bytes, bytes)
+        else {}
+    )
+    events = (
+        load_events(political_events_path, as_of_date, source_bytes=events_bytes)
+        if political_events_path and isinstance(events_bytes, bytes)
+        else []
+    )
     ai_signal: dict[str, Any] | None = None
     ai_source_artifact = ""
     ai_freshness_result = assess_context_freshness(
@@ -2016,12 +2212,22 @@ def build_advisory_report(
         theme_momentum_path,
         market_confirmation_path,
     )
+    if (
+        not political_events_path
+        and not political_watchlist_path
+        and not ai_signal_path
+        and not theme_momentum_path
+        and sector_momentum is not None
+    ):
+        source_mode = "standalone_sector_etf"
     extra_quality_warnings: list[str] = []
     if events and not accepted_entity_events(events):
         extra_quality_warnings.append("political_events_no_company_entity_matches")
-    if market_confirmation_path and not any(
+    if market_confirmation_path and market_confirmations and not any(
         item.data_source != "theme_momentum_fallback" for item in market_confirmations.values()
     ):
+        extra_quality_warnings.append("market_confirmation_fallback_only")
+    elif market_confirmation_path and not market_confirmations and sector_momentum is None:
         extra_quality_warnings.append("market_confirmation_fallback_only")
     data_quality_warnings = dedupe(
         data_quality_warnings + ai_quality_warnings + theme_quality_warnings + extra_quality_warnings
@@ -2048,15 +2254,27 @@ def build_advisory_report(
         for symbol in sorted(symbols)
     ]
     all_recommendations.sort(key=lambda rec: (-rec["evidence_score"], rec["risk_score"], rec["symbol"]))
-    recommendations = all_recommendations[:max_candidates]
-    theme_first_candidates = build_theme_first_candidates(theme_momentum, all_recommendations)
-    final_decisions = build_final_decisions(all_recommendations, theme_momentum, market_confirmations)
+    if not all_recommendations and sector_momentum is not None:
+        recommendations, final_decisions = _build_sector_momentum_outputs(
+            sector_momentum,
+            max_candidates=max_candidates,
+        )
+        all_recommendations = list(recommendations)
+        theme_first_candidates = []
+    else:
+        recommendations = all_recommendations[:max_candidates]
+        theme_first_candidates = build_theme_first_candidates(theme_momentum, all_recommendations)
+        final_decisions = build_final_decisions(all_recommendations, theme_momentum, market_confirmations)
     long_context_symbols = long_context_symbols_from_decisions(final_decisions)
 
     digest_payloads = {
         name: "unavailable" if payload is _UNAVAILABLE_INPUT else payload
         for name, payload in input_payloads.items()
     }
+    if sector_momentum is not None:
+        digest_payloads["sector_momentum"] = json.dumps(
+            sector_momentum, ensure_ascii=False, sort_keys=True
+        ).encode("utf-8")
     events_as_of = max((event.event_date for event in events), default=None)
     market_as_of = max((item.as_of for item in market_confirmations.values() if item.as_of), default=None)
     report = {
@@ -2075,21 +2293,33 @@ def build_advisory_report(
         "cadence": cadence,
         "audience_scope": "non_personalized_model_research",
         "source_artifacts": {
-            "political_events": str(political_events_path),
-            "political_watchlist": str(political_watchlist_path),
+            "political_events": str(political_events_path) if political_events_path else "",
+            "political_watchlist": str(political_watchlist_path) if political_watchlist_path else "",
             "ai_signal": ai_source_artifact,
             "theme_momentum": theme_source_artifact,
             "market_confirmation": str(market_confirmation_path) if market_confirmation_path else "",
         },
         "input_checks": [
-            {"name": "political_events", "detail": "parsed", "status": "available",
-             "as_of": events_as_of.isoformat() if events_as_of else None},
-            {"name": "political_watchlist", "detail": "parsed", "status": "available", "as_of": None},
+            {
+                "name": "political_events",
+                "detail": "parsed" if political_events_path else "not_provided",
+                "status": "available" if political_events_path else "missing",
+                "as_of": events_as_of.isoformat() if events_as_of else None,
+            },
+            {
+                "name": "political_watchlist",
+                "detail": "parsed" if political_watchlist_path else "not_provided",
+                "status": "available" if political_watchlist_path else "missing",
+                "as_of": None,
+            },
             context_input_check("ai_signal", ai_freshness_result, ai_quality_warnings),
             context_input_check("theme_momentum", theme_freshness_result, theme_quality_warnings),
-            {"name": "market_confirmation", "detail": "parsed" if market_confirmation_path else "not_provided",
-             "status": "available" if market_confirmation_path else "missing",
-             "as_of": market_as_of.isoformat() if market_as_of else None},
+            {
+                "name": "market_confirmation",
+                "detail": "parsed" if market_confirmation_path else "not_provided",
+                "status": "available" if market_confirmation_path else "missing",
+                "as_of": market_as_of.isoformat() if market_as_of else None,
+            },
         ],
         "sources": report_sources(events, watchlist),
         "summary": {
@@ -2135,6 +2365,9 @@ def build_advisory_report(
             "downstream_use": "Intelligent advisory research only; do not route to broker execution or account-level allocation.",
         },
     }
+    if sector_momentum is not None:
+        report["market_regime"] = sector_momentum.get("market_regime", {})
+        report["sector_momentum"] = sector_momentum
     validate_advisory_report(report)
     return report
 
@@ -2176,6 +2409,41 @@ def render_markdown(report: dict[str, Any]) -> str:
                     "",
                 ]
             )
+        sector_momentum = report.get("sector_momentum")
+        if isinstance(sector_momentum, dict):
+            regime = sector_momentum.get("market_regime") or {}
+            regime_line = (
+                f"- 市场状态: `{regime.get('label', 'insufficient_data')}`"
+                f"（SPY vs SMA200: `{display_percent(regime.get('spy_vs_sma200_pct'))}`，"
+                f"20D 年化波动率: `{display_percent(regime.get('spy_realized_vol_20d'))}`，"
+                f"Absorption Ratio: `{display_number(regime.get('absorption_ratio'))}`）"
+            )
+            model_line = (
+                f"- 主模型: `{sector_momentum.get('model_primary', 'tsmom_12m')}`；"
+                f"影子对照: `{sector_momentum.get('model_shadow', 'residual_momentum_12m')}`"
+            )
+            lines.extend(
+                [
+                    "## 市场状态与行业 ETF 动量（主模型 TSMOM + 影子模型 Residual Momentum）",
+                    "",
+                    regime_line,
+                    model_line,
+                    "",
+                ]
+            )
+            for item in sector_momentum.get("universe_rankings", []):
+                if not isinstance(item, dict):
+                    continue
+                tsmom_rank = item.get("tsmom_rank")
+                resid_rank = item.get("residual_momentum_rank")
+                lines.append(
+                    f"- {item.get('ticker')} ({item.get('sector_zh', '')}): "
+                    f"TSMOM 12M=`{display_percent(item.get('tsmom_12m'))}` "
+                    f"(主排名 `{f'#{tsmom_rank}' if tsmom_rank else '未入选'}`), "
+                    f"Residual Momentum=`{display_number(item.get('residual_momentum_score'))}` "
+                    f"(影子排名 `{f'#{resid_rank}' if resid_rank else 'n/a'}`)"
+                )
+            lines.append("")
         return "\n".join(lines).rstrip() + "\n"
     theme_candidates = report.get("theme_first_candidates", [])
     if theme_candidates:
@@ -2264,11 +2532,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build an intelligent advisory research report.")
     parser.add_argument("--as-of", required=True, help="Report date in YYYY-MM-DD format.")
     parser.add_argument("--cadence", required=True, choices=sorted(ALLOWED_CADENCES))
-    parser.add_argument("--political-events", required=True, help="Political event CSV.")
-    parser.add_argument("--political-watchlist", required=True, help="Political watchlist CSV.")
+    parser.add_argument("--political-events", help="Optional political event CSV.")
+    parser.add_argument("--political-watchlist", help="Optional political watchlist CSV.")
     parser.add_argument("--ai-signal", help="Saved AI shadow signal JSON.")
     parser.add_argument("--theme-momentum", help="Saved theme momentum snapshot JSON.")
     parser.add_argument("--market-confirmation", help="Optional point-in-time market confirmation CSV.")
+    parser.add_argument("--market-benchmark", default="SPY", help="Benchmark symbol (must be SPY for V2 sector momentum).")
+    parser.add_argument("--market-cache-dir", help="Optional point-in-time market bar cache directory for standalone mode.")
+    parser.add_argument("--market-cache-max-age-days", type=int, default=14)
+    parser.add_argument("--market-no-network", action="store_true", help="Read cached market bars only in standalone mode.")
     parser.add_argument("--max-items", "--max-candidates", dest="max_candidates", type=int, default=12)
     parser.add_argument("--output-json", required=True, help="Output JSON artifact path.")
     parser.add_argument("--output-md", required=True, help="Output Markdown report path.")
@@ -2278,6 +2550,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = build_arg_parser().parse_args(argv)
+    sector_momentum: dict[str, Any] | None = None
+    if not args.political_events and not args.political_watchlist:
+        from .build_pipeline import load_sector_momentum_artifact
+
+        sector_momentum = load_sector_momentum_artifact(
+            as_of=parse_date(args.as_of),
+            benchmark=args.market_benchmark,
+            use_network=not args.market_no_network,
+            cache_dir=args.market_cache_dir,
+            cache_max_age_days=args.market_cache_max_age_days,
+        )
     report = build_advisory_report(
         as_of=args.as_of,
         cadence=args.cadence,
@@ -2286,6 +2569,7 @@ def main(argv: list[str] | None = None) -> None:
         ai_signal_path=args.ai_signal,
         theme_momentum_path=args.theme_momentum,
         market_confirmation_path=args.market_confirmation,
+        sector_momentum=sector_momentum,
         max_candidates=args.max_candidates,
     )
     write_json(args.output_json, report)

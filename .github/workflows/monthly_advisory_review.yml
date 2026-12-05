@@ -12,16 +12,6 @@ on:
         required: false
         default: ""
         type: string
-      political_events_path:
-        description: "Path inside PoliticalEventTrackingResearch."
-        required: false
-        default: "data/live/political_events.csv"
-        type: string
-      political_watchlist_path:
-        description: "Path inside PoliticalEventTrackingResearch."
-        required: false
-        default: "data/live/political_watchlist.csv"
-        type: string
       market_confirmation_path:
         description: "Optional market confirmation CSV path inside advisor repository. Empty disables this input."
         required: false
@@ -54,34 +44,23 @@ jobs:
     steps:
       - name: Checkout advisor repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          path: advisor
-      - name: Checkout political event repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: QuantStrategyLab/PoliticalEventTrackingResearch
-          path: political-events
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
       - name: Install advisor package
-        working-directory: advisor
-        run: python -m pip install -e . -e ../political-events
+        run: python -m pip install -e .
       - name: Restore market data cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         continue-on-error: true
         with:
-          path: advisor/.cache/market-data
+          path: .cache/market-data
           key: ${{ runner.os }}-qar-market-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ${{ runner.os }}-qar-market-data-v1-
       - name: Build monthly report and review artifact
-        working-directory: advisor
         env:
           INPUT_AS_OF: ${{ github.event.inputs.as_of || '' }}
           PREVIOUS_REPORT_PATH: ${{ github.event.inputs.previous_report_path || '' }}
-          POLITICAL_EVENTS_PATH: ${{ github.event.inputs.political_events_path || 'data/live/political_events.csv' }}
-          POLITICAL_WATCHLIST_PATH: ${{ github.event.inputs.political_watchlist_path || 'data/live/political_watchlist.csv' }}
           MARKET_CONFIRMATION_PATH: ${{ github.event.inputs.market_confirmation_path || '' }}
           MARKET_DATA_PROXY_URLS: ${{ github.event.inputs.market_data_proxy_urls || vars.MARKET_DATA_PROXY_URLS || '' }}
           MARKET_DATA_PROXY_POOL_URL: ${{ github.event.inputs.market_data_proxy_pool_url || vars.MARKET_DATA_PROXY_POOL_URL || '' }}
@@ -92,16 +71,10 @@ jobs:
           else
             AS_OF="$(python -c 'from quant_advisor_research.build_pipeline import default_monthly_as_of; print(default_monthly_as_of().isoformat())')"
           fi
-          python scripts/refresh_upstream_context.py \
-            --as-of "${AS_OF}" \
-            --political-repo ../political-events \
-            --political-events-rel "${POLITICAL_EVENTS_PATH}"
           mkdir -p .cache/market-data
           ARGS=(
             --as-of "${AS_OF}"
             --cadence monthly
-            --political-events "../political-events/${POLITICAL_EVENTS_PATH}"
-            --political-watchlist "../political-events/${POLITICAL_WATCHLIST_PATH}"
             --output-dir data/output/monthly_advisory_review
             --monthly-review
             --market-cache-dir .cache/market-data
@@ -125,11 +98,11 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         continue-on-error: true
         with:
-          path: advisor/.cache/market-data
+          path: .cache/market-data
           key: ${{ runner.os }}-qar-market-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload monthly review artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: monthly-advisory-review
-          path: advisor/data/output/monthly_advisory_review/
+          path: data/output/monthly_advisory_review/
           if-no-files-found: error

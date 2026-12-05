@@ -10,10 +10,18 @@ from quant_advisor_research.build_pipeline import build_advisory_artifacts, buil
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RSCP_MARKERS = (
+EXTERNAL_REPO_MARKERS = (
     "QuantStrategyLab/ResearchSignalContextPipelines",
     "research-signal-context",
     "--signal-repo",
+    "QuantStrategyLab/PoliticalEventTrackingResearch",
+    "../political-events",
+    "refresh_upstream_context.py",
+)
+TELEGRAM_MARKERS = (
+    "notify_advisory_telegram.py",
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
 )
 
 
@@ -36,13 +44,9 @@ def test_weekly_workflows_run_after_saturday_closes_without_changing_utc_time(
     assert "default_weekly_as_of" in text
 
 
-def test_public_workflows_default_to_live_event_inputs() -> None:
+def test_public_workflows_are_single_repo_and_disable_telegram_push() -> None:
     for workflow in ("weekly_advisory_review.yml", "publish_advisory_site.yml", "monthly_advisory_review.yml"):
         text = workflow_text(workflow)
-        assert "data/live/political_events.csv" in text
-        assert "data/live/political_watchlist.csv" in text
-        assert "examples/political_events.example.csv" not in text
-        assert "examples/political_watchlist.example.csv" not in text
         assert "market_confirmation_path" in text
         assert "scripts/build_advisory_artifacts.py" in text
         assert "scripts/build_market_confirmation.py" not in text
@@ -52,73 +56,63 @@ def test_public_workflows_default_to_live_event_inputs() -> None:
         assert "actions/cache/save@caa296126883cff596d87d8935842f9db880ef25" in text
         assert "--market-cache-dir .cache/market-data" in text
         assert "--recommendation-review" in text
-        for marker in RSCP_MARKERS + ("--ai-signal", "--theme-momentum"):
-            assert marker not in text
+        for marker in EXTERNAL_REPO_MARKERS + TELEGRAM_MARKERS + (
+            "--ai-signal",
+            "--theme-momentum",
+            "--political-events",
+            "--political-watchlist",
+        ):
+            assert marker not in text, f"Unexpected marker {marker!r} in {workflow}"
 
     weekly = workflow_text("weekly_advisory_review.yml")
     assert "ADVISORY_REPORT_PATH=data/output/weekly_advisory_review/advisory_report_${AS_OF}.json" in weekly
     assert "M0_RESEARCH_SOURCE_SNAPSHOT_PATH=data/output/weekly_advisory_review/m0_research_source_snapshot_${AS_OF}.json" in weekly
     assert "python -m quant_advisor_research.m0_research_source_snapshot" in weekly
-    assert "--report \"${ADVISORY_REPORT_PATH}\"" in weekly
-    assert "--output-json \"${M0_RESEARCH_SOURCE_SNAPSHOT_PATH}\"" in weekly
+    assert '--report "${ADVISORY_REPORT_PATH}"' in weekly
+    assert '--output-json "${M0_RESEARCH_SOURCE_SNAPSHOT_PATH}"' in weekly
+
+    publish = workflow_text("publish_advisory_site.yml")
+    assert "actions/deploy-pages@" in publish
 
 
-def test_cross_repo_smoke_workflow_uses_local_context_fixtures() -> None:
+def test_smoke_workflow_is_self_contained_without_external_repos() -> None:
     text = workflow_text("cross_repo_smoke.yml")
 
-    assert "QuantStrategyLab/PoliticalEventTrackingResearch" in text
-    assert "data/live/political_events.csv" in text
-    assert "data/live/political_watchlist.csv" in text
-    assert "examples/research_signal_context.example.json" in text
-    assert "examples/theme_momentum_snapshot.example.json" in text
     assert "scripts/run_cross_repo_smoke.py" in text
-    for marker in RSCP_MARKERS:
+    for marker in EXTERNAL_REPO_MARKERS + TELEGRAM_MARKERS:
         assert marker not in text
 
 
-def test_build_cli_accepts_omitted_research_context_inputs(tmp_path: Path) -> None:
+def test_build_cli_accepts_standalone_mode_with_zero_external_inputs(tmp_path: Path) -> None:
     args = build_arg_parser().parse_args(
         [
             "--as-of",
             "2026-05-31",
             "--cadence",
             "weekly",
-            "--political-events",
-            str(ROOT / "examples" / "political_events.example.csv"),
-            "--political-watchlist",
-            str(ROOT / "examples" / "political_watchlist.example.csv"),
             "--output-dir",
             str(tmp_path / "output"),
         ]
     )
 
+    assert args.political_events is None
+    assert args.political_watchlist is None
     assert args.ai_signal is None
     assert args.theme_momentum is None
 
 
-def test_build_pipeline_runs_without_research_context_inputs(tmp_path: Path) -> None:
+def test_build_pipeline_runs_standalone_without_external_inputs(tmp_path: Path) -> None:
     result = build_advisory_artifacts(
         as_of=dt.date(2026, 5, 31),
         cadence="weekly",
-        political_events_path=ROOT / "examples" / "political_events.example.csv",
-        political_watchlist_path=ROOT / "examples" / "political_watchlist.example.csv",
-        ai_signal_path=None,
-        theme_momentum_path=None,
-        market_confirmation_path=None,
         output_dir=tmp_path / "output",
-        max_candidates=12,
-        market_benchmark="SPY",
-        market_max_symbols=80,
-        market_request_pause_seconds=0,
-        market_proxy_list=None,
-        market_proxy_urls="",
-        market_proxy_pool_url="",
         market_use_network=False,
         market_cache_dir=None,
-        market_cache_max_age_days=14,
     )
 
     assert result.report_json.is_file()
+    assert result.top3_candidates_json is not None and result.top3_candidates_json.is_file()
+    assert result.top3_candidates_latest_json is not None and result.top3_candidates_latest_json.is_file()
     assert result.market_confirmation is not None
 
 
