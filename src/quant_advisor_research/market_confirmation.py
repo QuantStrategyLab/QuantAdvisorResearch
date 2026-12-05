@@ -431,13 +431,11 @@ def fetch_yahoo_bars(
     volumes = quote.get("volume") or []
     adjclose_blocks = data.get("indicators", {}).get("adjclose") or []
     adjcloses = adjclose_blocks[0].get("adjclose") if adjclose_blocks else None
+    use_adjclose = isinstance(adjcloses, list) and any(value is not None for value in adjcloses)
+    price_series = adjcloses if use_adjclose else closes
     bars: list[PriceBar] = []
     for index, timestamp in enumerate(timestamps):
-        close = None
-        if isinstance(adjcloses, list) and index < len(adjcloses):
-            close = adjcloses[index]
-        if close is None and index < len(closes):
-            close = closes[index]
+        close = price_series[index] if isinstance(price_series, list) and index < len(price_series) else None
         if close is None:
             continue
         bar_date = dt.datetime.fromtimestamp(int(timestamp), tz=dt.UTC).date()

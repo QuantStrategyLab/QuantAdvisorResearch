@@ -5,7 +5,6 @@ import datetime as dt
 import json
 import os
 from dataclasses import dataclass
-from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +19,8 @@ from ._html_renderer import (
     REPORT_PAGE_CSS,
     RSS_ITEM_LIMIT,
     SITE_BASE_CSS,
-    SITE_ICON_HEAD,
+    SITE_ICON_FILENAME,
+    SITE_ICON_SVG,
     SITE_MEDIA_CSS,
     SITE_SCRIPT_JS,
     as_sortable_float,
@@ -76,7 +76,8 @@ __all__ = [
     "REPORT_PAGE_CSS",
     "RSS_ITEM_LIMIT",
     "SITE_BASE_CSS",
-    "SITE_ICON_HEAD",
+    "SITE_ICON_FILENAME",
+    "SITE_ICON_SVG",
     "SITE_MEDIA_CSS",
     "SITE_SCRIPT_JS",
     "CandidateClassification",
@@ -85,7 +86,6 @@ __all__ = [
     "build_arg_parser",
     "cadence_label",
     "classify_report_path",
-    "copy_site_icons",
     "displayed_horizon_symbols",
     "format_candidate_theme_ids",
     "format_datetime",
@@ -133,24 +133,6 @@ __all__ = [
     "slug",
     "unique_report_paths_by_content",
 ]
-
-
-SITE_ICONS_DIR = "assets/icons"
-
-
-def copy_site_icons(output: Path) -> list[Path]:
-    """Copy the packaged site icon files, unchanged, into ``<output>/assets/icons/``."""
-    target = output / SITE_ICONS_DIR
-    target.mkdir(parents=True, exist_ok=True)
-    source = resources.files("quant_advisor_research") / "site_icons"
-    copied: list[Path] = []
-    for entry in sorted(source.iterdir(), key=lambda item: item.name):
-        if not entry.is_file():
-            continue
-        path = target / entry.name
-        path.write_bytes(entry.read_bytes())
-        copied.append(path)
-    return copied
 
 
 def load_report(path: str | Path) -> Any:
@@ -440,7 +422,9 @@ def publish_reports(
         path = output / report_filename(report)
         path.write_text(render_report_html(report, reports=reports), encoding="utf-8")
         written.append(path)
-    written.extend(copy_site_icons(output))
+    icon_path = output / SITE_ICON_FILENAME
+    icon_path.write_text(SITE_ICON_SVG, encoding="utf-8")
+    written.append(icon_path)
     index_path = output / "index.html"
     index_path.write_text(render_index_html(reports), encoding="utf-8")
     written.append(index_path)
