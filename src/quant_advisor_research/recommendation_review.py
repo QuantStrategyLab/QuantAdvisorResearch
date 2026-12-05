@@ -359,9 +359,9 @@ def summarize_items(items: list[dict[str, Any]], *, benchmark: str = "SPY") -> d
         key=lambda item: (float(item.get("relative_return", 0)), str(item.get("symbol", ""))),
         reverse=True,
     )
-    # Isolate V2 TSMOM forward metrics from legacy pre-V2 reports whenever V2 items are present.
+    # Isolate V2 TSMOM forward metrics from legacy pre-V2 reports; never pool legacy horizons.
     has_v2_items = any(item.get("report_model") == "tsmom_12m" for item in items)
-    ledger_evaluated = [item for item in evaluated if item.get("report_model") == "tsmom_12m"] if has_v2_items else evaluated
+    ledger_evaluated = [item for item in evaluated if item.get("report_model") == "tsmom_12m"] if has_v2_items else []
     ledger_returns = [float(item["relative_return"]) for item in ledger_evaluated]
     return {
         "item_count": len(items),
@@ -369,14 +369,14 @@ def summarize_items(items: list[dict[str, Any]], *, benchmark: str = "SPY") -> d
         "pending_count": sum(1 for item in items if item.get("outcome") == "pending"),
         "insufficient_price_data_count": sum(1 for item in items if item.get("outcome") == "insufficient_price_data"),
         "forward_ledger_scope": "tsmom_12m" if has_v2_items else "legacy",
-        "matured_weeks": _count_matured_weeks(ledger_evaluated),
+        "matured_weeks": _count_matured_weeks(ledger_evaluated) if has_v2_items else 0,
         "beat_spy_rate": round(
             sum(1 for item in ledger_evaluated if float(item["relative_return"]) > 0) / len(ledger_evaluated),
             6,
         )
-        if (is_spy_benchmark and ledger_evaluated)
+        if (has_v2_items and is_spy_benchmark and ledger_evaluated)
         else None,
-        "mean_excess_return": average(ledger_returns),
+        "mean_excess_return": average(ledger_returns) if has_v2_items else None,
         # Do not pool short-, medium-, and long-horizon performance into legacy average/median/hit_rate fields.
         "average_relative_return": None,
         "median_relative_return": None,

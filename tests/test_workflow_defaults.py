@@ -72,7 +72,7 @@ def test_public_workflows_are_single_repo_and_disable_telegram_push() -> None:
     assert '--output-json "${M0_RESEARCH_SOURCE_SNAPSHOT_PATH}"' in weekly
 
     publish = workflow_text("publish_advisory_site.yml")
-    assert "actions/deploy-pages@" in publish
+    assert re.search(r"actions/deploy-pages@[0-9a-f]{40}\b", publish)
 
 
 def test_smoke_workflow_is_self_contained_without_external_repos() -> None:

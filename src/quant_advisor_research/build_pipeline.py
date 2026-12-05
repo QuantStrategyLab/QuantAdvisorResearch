@@ -381,7 +381,7 @@ def build_advisory_artifacts(
         proxy_pool_url=market_proxy_pool_url,
     )
     sector_momentum: dict[str, object] | None = None
-    if is_standalone or market_benchmark.strip().upper() == "SPY":
+    if is_standalone:
         sector_momentum = load_sector_momentum_artifact(
             as_of=as_of,
             benchmark=market_benchmark,

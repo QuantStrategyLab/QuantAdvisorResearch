@@ -502,6 +502,11 @@ def build_top3_candidates_export(
     """Build the structured Top-3 JSON export contract for downstream IRA consumption."""
 
     as_of_iso = as_of.isoformat() if isinstance(as_of, dt.date) else str(as_of)
+    sm_as_of = str(sector_momentum.get("as_of") or "")
+    if sm_as_of and sm_as_of != as_of_iso:
+        raise ValueError(
+            f"sector_momentum as_of ({sm_as_of}) does not match export as_of ({as_of_iso})"
+        )
     regime = sector_momentum.get("market_regime") or {}
     market_regime_out = {
         "spy_vs_sma200_pct": regime.get("spy_vs_sma200_pct"),

@@ -303,6 +303,8 @@ def test_forward_review_ledger_reports_beat_spy_rate_mean_excess_and_matured_wee
                 "as_of": "2026-01-03",
                 "generated_at": "2026-01-04T13:00:00Z",
                 "cadence": "weekly",
+                "summary": {"source_mode": "standalone_sector_etf"},
+                "sector_momentum": {"model_primary": "tsmom_12m"},
                 "final_decisions": {
                     "recommendations": [
                         {
@@ -330,6 +332,8 @@ def test_forward_review_ledger_reports_beat_spy_rate_mean_excess_and_matured_wee
                 "as_of": "2026-01-10",
                 "generated_at": "2026-01-11T13:00:00Z",
                 "cadence": "weekly",
+                "summary": {"source_mode": "standalone_sector_etf"},
+                "sector_momentum": {"model_primary": "tsmom_12m"},
                 "final_decisions": {
                     "recommendations": [
                         {"symbol": "XLK", "name": "Tech", "primary_horizon": "medium", "primary_horizon_label": "中线"},
@@ -645,4 +649,19 @@ def test_advisory_report_cli_standalone_loads_sector_momentum(tmp_path: Path) ->
     assert payload["summary"]["source_mode"] == "standalone_sector_etf"
     assert len(payload["final_decisions"]["recommendations"]) == 3
     assert payload["sector_momentum"]["model_primary"] == "tsmom_12m"
+
+
+def test_top3_export_rejects_mismatched_as_of_date() -> None:
+    with pytest.raises(ValueError, match="does not match export as_of"):
+        build_top3_candidates_export(
+            as_of=dt.date(2026, 6, 7),
+            sector_momentum={
+                "as_of": "2026-05-30",
+                "execution_allowed": False,
+                "market_regime": {},
+                "top_candidates": [],
+            },
+            report_url="https://quantstrategylab.github.io/QuantAdvisorResearch/advisory_report_2026-06-07.html",
+        )
+
 
