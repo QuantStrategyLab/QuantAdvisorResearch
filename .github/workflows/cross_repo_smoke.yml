@@ -31,11 +31,6 @@ jobs:
         with:
           repository: QuantStrategyLab/PoliticalEventTrackingResearch
           path: political-events
-      - name: Checkout signal context repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: QuantStrategyLab/ResearchSignalContextPipelines
-          path: research-signal-context
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
@@ -57,8 +52,8 @@ jobs:
             --as-of "${AS_OF}" \
             --political-events ../political-events/data/live/political_events.csv \
             --political-watchlist ../political-events/data/live/political_watchlist.csv \
-            --ai-signal ../research-signal-context/data/output/latest_signal.json \
-            --theme-momentum ../research-signal-context/data/output/theme_momentum_snapshot.json \
+            --ai-signal examples/research_signal_context.example.json \
+            --theme-momentum examples/theme_momentum_snapshot.example.json \
             --work-dir data/output/cross_repo_smoke
       - name: Upload smoke artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

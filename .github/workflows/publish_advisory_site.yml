@@ -27,16 +27,6 @@ on:
         required: false
         default: "data/live/political_watchlist.csv"
         type: string
-      ai_signal_path:
-        description: "Path inside ResearchSignalContextPipelines."
-        required: false
-        default: "data/output/latest_signal.json"
-        type: string
-      theme_momentum_path:
-        description: "Optional path inside ResearchSignalContextPipelines. Empty disables theme momentum context."
-        required: false
-        default: "data/output/theme_momentum_snapshot.json"
-        type: string
       market_confirmation_path:
         description: "Optional market confirmation CSV path inside advisor repository. Empty disables this input."
         required: false
@@ -82,11 +72,6 @@ jobs:
         with:
           repository: QuantStrategyLab/PoliticalEventTrackingResearch
           path: political-events
-      - name: Checkout signal context repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: QuantStrategyLab/ResearchSignalContextPipelines
-          path: research-signal-context
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
@@ -109,8 +94,6 @@ jobs:
           SITE_URL: ${{ github.event.inputs.site_url || 'https://quantstrategylab.github.io/QuantAdvisorResearch' }}
           POLITICAL_EVENTS_PATH: ${{ github.event.inputs.political_events_path || 'data/live/political_events.csv' }}
           POLITICAL_WATCHLIST_PATH: ${{ github.event.inputs.political_watchlist_path || 'data/live/political_watchlist.csv' }}
-          AI_SIGNAL_PATH: ${{ github.event.inputs.ai_signal_path || 'data/output/latest_signal.json' }}
-          THEME_MOMENTUM_PATH: ${{ github.event.inputs.theme_momentum_path || 'data/output/theme_momentum_snapshot.json' }}
           MARKET_CONFIRMATION_PATH: ${{ github.event.inputs.market_confirmation_path || '' }}
           MARKET_DATA_PROXY_URLS: ${{ github.event.inputs.market_data_proxy_urls || vars.MARKET_DATA_PROXY_URLS || '' }}
           MARKET_DATA_PROXY_POOL_URL: ${{ github.event.inputs.market_data_proxy_pool_url || vars.MARKET_DATA_PROXY_POOL_URL || '' }}
@@ -123,8 +106,6 @@ jobs:
           fi
           python scripts/refresh_upstream_context.py \
             --as-of "${AS_OF}" \
-            --signal-repo ../research-signal-context \
-            --theme-momentum-rel "${THEME_MOMENTUM_PATH}" \
             --political-repo ../political-events \
             --political-events-rel "${POLITICAL_EVENTS_PATH}"
           mkdir -p .cache/market-data
@@ -133,7 +114,6 @@ jobs:
             --cadence weekly
             --political-events "../political-events/${POLITICAL_EVENTS_PATH}"
             --political-watchlist "../political-events/${POLITICAL_WATCHLIST_PATH}"
-            --ai-signal "../research-signal-context/${AI_SIGNAL_PATH}"
             --output-dir data/output/published
             --site-output-dir site
             --site-url "${SITE_URL}"
@@ -142,9 +122,6 @@ jobs:
             --market-cache-dir .cache/market-data
             --recommendation-review
           )
-          if [ -n "${THEME_MOMENTUM_PATH}" ]; then
-            ARGS+=(--theme-momentum "../research-signal-context/${THEME_MOMENTUM_PATH}")
-          fi
           if [ -n "${MARKET_CONFIRMATION_PATH}" ]; then
             ARGS+=(--market-confirmation "${MARKET_CONFIRMATION_PATH}")
           fi
