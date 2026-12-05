@@ -366,6 +366,32 @@ def _format_reason_en(facts: dict[str, Any]) -> str:
     return f"{prefix} ({detail})"
 
 
+def _format_standalone_sector_etf_empty_reason(report: dict[str, Any], *, lang: str) -> str | None:
+    summary = report.get("summary")
+    sector_momentum = report.get("sector_momentum")
+    if not (isinstance(summary, dict) and summary.get("source_mode") == "standalone_sector_etf"):
+        return None
+    if not isinstance(sector_momentum, dict):
+        return None
+    eligible = int(sector_momentum.get("eligible_universe_count") or 0)
+    universe_size = int(sector_momentum.get("universe_size") or 0)
+    regime = sector_momentum.get("market_regime") or {}
+    regime_label = str(regime.get("label") or "insufficient_data")
+    if eligible == 0 or regime_label == "insufficient_data":
+        if lang == "zh":
+            return f"行业 ETF 或 SPY 历史行情不足（已覆盖 {eligible}/{universe_size} 个行业，市场状态 {regime_label}），本期结果不作“全行业负趋势”解读"
+        return (
+            f"US sector ETF or SPY price history is insufficient ({eligible}/{universe_size} sectors priced, "
+            f"regime {regime_label}); this result is not a negative-trend conclusion"
+        )
+    if lang == "zh":
+        return f"全部 {eligible} 个美股行业 ETF 的 12 个月 TSMOM 均为负趋势（防守姿态，SPY 市场状态 {regime_label}）"
+    return (
+        f"all {eligible} US sector ETFs are in negative 12-month TSMOM trend "
+        f"(defensive posture; SPY regime {regime_label})"
+    )
+
+
 def format_empty_recommendation_reason(report: dict[str, Any], *, lang: str | None = "zh") -> str:
     """Format the reason without the "no recommendation" prefix.
 
@@ -375,8 +401,12 @@ def format_empty_recommendation_reason(report: dict[str, Any], *, lang: str | No
 
     if not final_decisions_recorded(report):
         return ""
+    locale = _locale(lang)
+    standalone_reason = _format_standalone_sector_etf_empty_reason(report, lang=locale)
+    if standalone_reason is not None:
+        return standalone_reason
     facts = empty_recommendation_facts(report)
-    return _format_reason_zh(facts) if _locale(lang) == "zh" else _format_reason_en(facts)
+    return _format_reason_zh(facts) if locale == "zh" else _format_reason_en(facts)
 
 
 def format_empty_recommendation_line(report: dict[str, Any], *, lang: str | None = "zh") -> str:

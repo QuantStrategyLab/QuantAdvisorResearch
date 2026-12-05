@@ -46,23 +46,61 @@ def final_recommendations(report: dict[str, Any]) -> list[dict[str, Any]]:
     return [item for item in recommendations if isinstance(item, dict) and item.get("symbol")]
 
 
-def first_bar_on_or_after(bars: list[PriceBar], target: dt.date) -> PriceBar | None:
+def is_v2_tsmom_report(report: dict[str, Any]) -> bool:
+    """Return True when the report is a standalone V2 TSMOM sector ETF report."""
+
+    sector_momentum = report.get("sector_momentum")
+    if not isinstance(sector_momentum, dict):
+        return False
+    if sector_momentum.get("model_primary") != "tsmom_12m":
+        return False
+    summary = report.get("summary")
+    if isinstance(summary, dict) and summary.get("source_mode") == "standalone_sector_etf":
+        return True
+    return any(isinstance(pick.get("tsmom_12m"), (int, float)) for pick in final_recommendations(report))
+
+
+def _iso_week_key(value: str) -> tuple[int, int] | None:
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        iso = parse_date(text).isocalendar()
+        return (iso.year, iso.week)
+    except ValueError:
+        return None
+
+
+def first_bar_on_or_after(
+    bars: list[PriceBar],
+    target: dt.date,
+    *,
+    strict_after: bool = False,
+) -> PriceBar | None:
     for bar in sorted(bars, key=lambda item: item.date):
-        if bar.date >= target:
+        if (bar.date > target) if strict_after else (bar.date >= target):
             if (bar.date - target).days <= MAX_START_BAR_DELAY_DAYS:
                 return bar
             return None
     return None
 
 
-def start_bar_for_report(bars: list[PriceBar], target: dt.date) -> PriceBar | None:
-    """First publicly available/tradable bar on or after publication date.
+def start_bar_for_report(
+    bars: list[PriceBar],
+    target: dt.date,
+    *,
+    strict_next_trading_day: bool = False,
+) -> PriceBar | None:
+    """First publicly available/tradable bar after publication date.
 
     Never fall back to a prior close before publication — weekend (or other
     non-session) releases must start at the next session, not Friday's close.
+    When ``strict_next_trading_day`` is True (V2 forward review), strictly
+    requires ``bar.date > target`` so same-day publication never uses same-day
+    close.
     """
 
-    return first_bar_on_or_after(bars, target)
+    return first_bar_on_or_after(bars, target, strict_after=strict_next_trading_day)
 
 
 def last_bar_on_or_before(bars: list[PriceBar], target: dt.date) -> PriceBar | None:
@@ -148,12 +186,41 @@ def build_review_item(
     symbol_bars: list[PriceBar],
     benchmark_bars: list[PriceBar],
     data_source: str,
+    benchmark: str = "SPY",
+    report_cutoff_as_of: str = "",
+    report_model: str = "legacy",
+    strict_next_trading_day: bool = False,
 ) -> dict[str, Any]:
     symbol = str(pick.get("symbol", "")).upper()
-    start_bar = start_bar_for_report(symbol_bars, report_as_of)
-    end_bar = last_bar_on_or_before(symbol_bars, review_as_of)
-    benchmark_start = start_bar_for_report(benchmark_bars, report_as_of)
-    benchmark_end = last_bar_on_or_before(benchmark_bars, review_as_of)
+    symbol_by_date = {bar.date: bar for bar in symbol_bars if bar.close > 0}
+    benchmark_by_date = {bar.date: bar for bar in benchmark_bars if bar.close > 0}
+
+    start_bar: PriceBar | None = None
+    end_bar: PriceBar | None = None
+    benchmark_start: PriceBar | None = None
+    benchmark_end: PriceBar | None = None
+    if benchmark_by_date:
+        # Align start and end dates on trading sessions present in BOTH ETF and benchmark
+        # so missing ETF bars can never fabricate excess return.
+        common_dates = sorted(symbol_by_date.keys() & benchmark_by_date.keys())
+        common_symbol_bars = [symbol_by_date[date] for date in common_dates]
+        start_bar = start_bar_for_report(
+            common_symbol_bars,
+            report_as_of,
+            strict_next_trading_day=strict_next_trading_day,
+        )
+        end_bar = last_bar_on_or_before(common_symbol_bars, review_as_of)
+        if start_bar and end_bar and start_bar.date <= end_bar.date:
+            benchmark_start = benchmark_by_date.get(start_bar.date)
+            benchmark_end = benchmark_by_date.get(end_bar.date)
+    else:
+        start_bar = start_bar_for_report(
+            symbol_bars,
+            report_as_of,
+            strict_next_trading_day=strict_next_trading_day,
+        )
+        end_bar = last_bar_on_or_before(symbol_bars, review_as_of)
+
     has_price_data = bool(start_bar and end_bar and start_bar.date <= end_bar.date)
 
     absolute_return: float | None = None
@@ -165,9 +232,14 @@ def build_review_item(
     if has_price_data and start_bar and end_bar:
         start_date = start_bar.date.isoformat()
         end_date = end_bar.date.isoformat()
-        trading_observations = sum(1 for bar in symbol_bars if start_bar.date <= bar.date <= end_bar.date)
+        if benchmark_by_date:
+            trading_observations = sum(
+                1 for date in (symbol_by_date.keys() & benchmark_by_date.keys()) if start_bar.date <= date <= end_bar.date
+            )
+        else:
+            trading_observations = sum(1 for bar in symbol_bars if start_bar.date <= bar.date <= end_bar.date)
         absolute_return = return_between(start_bar, end_bar)
-        if benchmark_start and benchmark_end and benchmark_start.date <= benchmark_end.date:
+        if benchmark_start and benchmark_end and benchmark_start.date == start_bar.date and benchmark_end.date == end_bar.date:
             benchmark_return = return_between(benchmark_start, benchmark_end)
             relative_return = round(absolute_return - benchmark_return, 6)
 
@@ -183,8 +255,11 @@ def build_review_item(
         maturity_status = "in_progress"
     else:
         maturity_status = "matured"
+    is_spy_benchmark = benchmark.strip().upper() == "SPY"
     return {
         "report_as_of": report_as_of.isoformat(),
+        "report_cutoff_as_of": report_cutoff_as_of or report_as_of.isoformat(),
+        "report_model": report_model,
         "review_as_of": review_as_of.isoformat(),
         "symbol": symbol,
         "name": str(pick.get("name", "")),
@@ -200,6 +275,7 @@ def build_review_item(
         "absolute_return": absolute_return,
         "benchmark_return": benchmark_return,
         "relative_return": relative_return,
+        "beat_spy": (relative_return > 0) if (is_spy_benchmark and relative_return is not None) else None,
         "outcome": outcome_label(
             relative_return,
             elapsed_days=elapsed_days,
@@ -222,7 +298,18 @@ def median(values: list[float]) -> float | None:
     return round(float(statistics.median(values)), 6) if values else None
 
 
-def summarize_items(items: list[dict[str, Any]]) -> dict[str, Any]:
+def _count_matured_weeks(items: list[dict[str, Any]]) -> int:
+    weeks = {
+        week_key
+        for item in items
+        if (week_key := _iso_week_key(str(item.get("report_cutoff_as_of") or item.get("report_as_of") or "")))
+        is not None
+    }
+    return len(weeks)
+
+
+def summarize_items(items: list[dict[str, Any]], *, benchmark: str = "SPY") -> dict[str, Any]:
+    is_spy_benchmark = benchmark.strip().upper() == "SPY"
     evaluated = [
         item
         for item in items
@@ -250,7 +337,15 @@ def summarize_items(items: list[dict[str, Any]]) -> dict[str, Any]:
                 1 for item in horizon_items if item.get("outcome") == "insufficient_price_data"
             ),
             "average_relative_return": average(horizon_returns),
+            "mean_excess_return": average(horizon_returns),
             "median_relative_return": median(horizon_returns),
+            "matured_weeks": _count_matured_weeks(horizon_evaluated),
+            "beat_spy_rate": round(
+                sum(1 for item in horizon_evaluated if float(item["relative_return"]) > 0) / len(horizon_evaluated),
+                6,
+            )
+            if (is_spy_benchmark and horizon_evaluated)
+            else None,
             "hit_rate": round(
                 sum(1 for item in horizon_evaluated if item.get("outcome") == "outperforming") / len(horizon_evaluated),
                 6,
@@ -264,12 +359,25 @@ def summarize_items(items: list[dict[str, Any]]) -> dict[str, Any]:
         key=lambda item: (float(item.get("relative_return", 0)), str(item.get("symbol", ""))),
         reverse=True,
     )
+    # Isolate V2 TSMOM forward metrics from legacy pre-V2 reports; never pool legacy horizons.
+    has_v2_items = any(item.get("report_model") == "tsmom_12m" for item in items)
+    ledger_evaluated = [item for item in evaluated if item.get("report_model") == "tsmom_12m"] if has_v2_items else []
+    ledger_returns = [float(item["relative_return"]) for item in ledger_evaluated]
     return {
         "item_count": len(items),
         "evaluated_count": len(evaluated),
         "pending_count": sum(1 for item in items if item.get("outcome") == "pending"),
         "insufficient_price_data_count": sum(1 for item in items if item.get("outcome") == "insufficient_price_data"),
-        # Do not pool short-, medium-, and long-horizon performance into one statistic.
+        "forward_ledger_scope": "tsmom_12m" if has_v2_items else "legacy",
+        "matured_weeks": _count_matured_weeks(ledger_evaluated) if has_v2_items else 0,
+        "beat_spy_rate": round(
+            sum(1 for item in ledger_evaluated if float(item["relative_return"]) > 0) / len(ledger_evaluated),
+            6,
+        )
+        if (has_v2_items and is_spy_benchmark and ledger_evaluated)
+        else None,
+        "mean_excess_return": average(ledger_returns) if has_v2_items else None,
+        # Do not pool short-, medium-, and long-horizon performance into legacy average/median/hit_rate fields.
         "average_relative_return": None,
         "median_relative_return": None,
         "hit_rate": None,
@@ -315,7 +423,12 @@ def build_recommendation_review(
 
     for report in reports:
         report_as_of = publicly_available_date(report)
-        for pick in final_recommendations(report):
+        report_cutoff_as_of = str(report.get("as_of") or report_as_of.isoformat())
+        v2_report = is_v2_tsmom_report(report)
+        picks = final_recommendations(report)
+        if v2_report:
+            picks = picks[:3]
+        for pick in picks:
             symbol = str(pick.get("symbol", "")).upper()
             if symbol not in bars_by_symbol:
                 try:
@@ -339,6 +452,10 @@ def build_recommendation_review(
                     symbol_bars=symbol_bars,
                     benchmark_bars=benchmark_bars,
                     data_source=data_source,
+                    benchmark=benchmark,
+                    report_cutoff_as_of=report_cutoff_as_of,
+                    report_model="tsmom_12m" if v2_report else "legacy",
+                    strict_next_trading_day=v2_report,
                 )
             )
 
@@ -350,7 +467,7 @@ def build_recommendation_review(
         "benchmark": benchmark,
         "benchmark_data_source": benchmark_source if benchmark_bars else "",
         "source_reports": [str(path) for path in report_paths],
-        "summary": summarize_items(items),
+        "summary": summarize_items(items, benchmark=benchmark),
         "review_items": items,
         "data_quality_warnings": data_quality_warnings,
         "policy": {
@@ -371,6 +488,9 @@ def render_recommendation_review_markdown(review: dict[str, Any]) -> str:
             "",
             f"- 复盘条目：{summary.get('item_count', 0)}",
             f"- 已可评估：{summary.get('evaluated_count', 0)}",
+            f"- 成熟周数：{summary.get('matured_weeks', 0)}",
+            f"- 跑赢 SPY 胜率：{display_percent(summary.get('beat_spy_rate'))}",
+            f"- 平均超额收益（相对 SPY）：{display_percent(summary.get('mean_excess_return'))}",
             f"- 待观察：{summary.get('pending_count', 0)}",
             f"- 进行中：{sum(item.get('in_progress_count', 0) for item in summary.get('by_horizon', {}).values())}",
             f"- 缺少价格数据：{summary.get('insufficient_price_data_count', 0)}",
