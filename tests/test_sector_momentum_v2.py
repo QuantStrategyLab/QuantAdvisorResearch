@@ -695,7 +695,7 @@ def test_standalone_reason_displays_20d_vol_and_disclaimer_en_method_link() -> N
     assert "18.4%" in recs[0]["reasons"][0]
 
     disclaimer_html = _method_disclaimer_section()
-    assert f'data-l="en" lang="en" href="{METHOD_DOC_URL_EN}"' in disclaimer_html
+    assert f'class="method-link" href="{METHOD_DOC_URL_EN}" data-l="en" lang="en"' in disclaimer_html
 
 
 
