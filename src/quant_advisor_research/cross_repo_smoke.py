@@ -45,12 +45,12 @@ def assert_site_shape(site_dir: Path, report_json: Path) -> None:
 def run_cross_repo_smoke(
     *,
     as_of: str,
-    political_events: str | Path,
-    political_watchlist: str | Path,
-    ai_signal: str | Path,
-    theme_momentum: str | Path | None,
-    work_dir: str | Path | None,
-    site_url: str,
+    political_events: str | Path | None = None,
+    political_watchlist: str | Path | None = None,
+    ai_signal: str | Path | None = None,
+    theme_momentum: str | Path | None = None,
+    work_dir: str | Path | None = None,
+    site_url: str = DEFAULT_SITE_URL,
 ) -> dict[str, Any]:
     cleanup_tmp = None
     if work_dir:
@@ -104,9 +104,9 @@ def run_cross_repo_smoke(
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run a deterministic cross-repository smoke test for advisory publishing.")
     parser.add_argument("--as-of", required=True)
-    parser.add_argument("--political-events", required=True)
-    parser.add_argument("--political-watchlist", required=True)
-    parser.add_argument("--ai-signal", required=True)
+    parser.add_argument("--political-events", help="Optional political event CSV.")
+    parser.add_argument("--political-watchlist", help="Optional political watchlist CSV.")
+    parser.add_argument("--ai-signal", help="Optional research signal context JSON.")
     parser.add_argument("--theme-momentum")
     parser.add_argument("--work-dir", help="Optional directory to keep smoke artifacts.")
     parser.add_argument("--site-url", default=DEFAULT_SITE_URL)

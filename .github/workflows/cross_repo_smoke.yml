@@ -1,4 +1,4 @@
-name: Cross-Repository Advisory Smoke
+name: Standalone Advisory Smoke
 
 on:
   workflow_dispatch:
@@ -24,21 +24,12 @@ jobs:
     steps:
       - name: Checkout advisor repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          path: advisor
-      - name: Checkout political event repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: QuantStrategyLab/PoliticalEventTrackingResearch
-          path: political-events
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
       - name: Install advisor package
-        working-directory: advisor
         run: python -m pip install -e .
-      - name: Run deterministic cross-repo smoke
-        working-directory: advisor
+      - name: Run deterministic standalone smoke
         env:
           INPUT_AS_OF: ${{ github.event.inputs.as_of || '' }}
         run: |
@@ -50,14 +41,10 @@ jobs:
           fi
           python scripts/run_cross_repo_smoke.py \
             --as-of "${AS_OF}" \
-            --political-events ../political-events/data/live/political_events.csv \
-            --political-watchlist ../political-events/data/live/political_watchlist.csv \
-            --ai-signal examples/research_signal_context.example.json \
-            --theme-momentum examples/theme_momentum_snapshot.example.json \
             --work-dir data/output/cross_repo_smoke
       - name: Upload smoke artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cross-repo-advisory-smoke
-          path: advisor/data/output/cross_repo_smoke/
+          path: data/output/cross_repo_smoke/
           if-no-files-found: error

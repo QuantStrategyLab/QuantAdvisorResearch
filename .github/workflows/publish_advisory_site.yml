@@ -7,25 +7,10 @@ on:
         description: "Report date. Defaults to the most recent fully closed Saturday when empty."
         required: false
         type: string
-      notify:
-        description: "Notify subscribers after publication."
-        required: false
-        default: true
-        type: boolean
       site_url:
         description: "Public site URL used in RSS links."
         required: false
         default: "https://quantstrategylab.github.io/QuantAdvisorResearch"
-        type: string
-      political_events_path:
-        description: "Path inside PoliticalEventTrackingResearch."
-        required: false
-        default: "data/live/political_events.csv"
-        type: string
-      political_watchlist_path:
-        description: "Path inside PoliticalEventTrackingResearch."
-        required: false
-        default: "data/live/political_watchlist.csv"
         type: string
       market_confirmation_path:
         description: "Optional market confirmation CSV path inside advisor repository. Empty disables this input."
@@ -50,7 +35,6 @@ permissions:
   pages: write
   id-token: write
 
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: false
@@ -65,35 +49,24 @@ jobs:
     steps:
       - name: Checkout advisor repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          path: advisor
-      - name: Checkout political event repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: QuantStrategyLab/PoliticalEventTrackingResearch
-          path: political-events
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
       - name: Install advisor package
-        working-directory: advisor
-        run: python -m pip install -e . -e ../political-events
+        run: python -m pip install -e .
       - name: Restore market data cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         continue-on-error: true
         with:
-          path: advisor/.cache/market-data
+          path: .cache/market-data
           key: ${{ runner.os }}-qar-market-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ${{ runner.os }}-qar-market-data-v1-
       - name: Build report and static site
         id: build_report
-        working-directory: advisor
         env:
           INPUT_AS_OF: ${{ github.event.inputs.as_of || '' }}
           SITE_URL: ${{ github.event.inputs.site_url || 'https://quantstrategylab.github.io/QuantAdvisorResearch' }}
-          POLITICAL_EVENTS_PATH: ${{ github.event.inputs.political_events_path || 'data/live/political_events.csv' }}
-          POLITICAL_WATCHLIST_PATH: ${{ github.event.inputs.political_watchlist_path || 'data/live/political_watchlist.csv' }}
           MARKET_CONFIRMATION_PATH: ${{ github.event.inputs.market_confirmation_path || '' }}
           MARKET_DATA_PROXY_URLS: ${{ github.event.inputs.market_data_proxy_urls || vars.MARKET_DATA_PROXY_URLS || '' }}
           MARKET_DATA_PROXY_POOL_URL: ${{ github.event.inputs.market_data_proxy_pool_url || vars.MARKET_DATA_PROXY_POOL_URL || '' }}
@@ -104,16 +77,10 @@ jobs:
           else
             AS_OF="$(python -c 'from quant_advisor_research.build_pipeline import default_weekly_as_of; print(default_weekly_as_of().isoformat())')"
           fi
-          python scripts/refresh_upstream_context.py \
-            --as-of "${AS_OF}" \
-            --political-repo ../political-events \
-            --political-events-rel "${POLITICAL_EVENTS_PATH}"
           mkdir -p .cache/market-data
           ARGS=(
             --as-of "${AS_OF}"
             --cadence weekly
-            --political-events "../political-events/${POLITICAL_EVENTS_PATH}"
-            --political-watchlist "../political-events/${POLITICAL_WATCHLIST_PATH}"
             --output-dir data/output/published
             --site-output-dir site
             --site-url "${SITE_URL}"
@@ -137,35 +104,20 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         continue-on-error: true
         with:
-          path: advisor/.cache/market-data
+          path: .cache/market-data
           key: ${{ runner.os }}-qar-market-data-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload site artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: model-recommendations-site
-          path: advisor/site
+          path: site
           if-no-files-found: error
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
-          path: advisor/site
+          path: site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
-      - name: Notify Telegram subscribers
-        if: ${{ success() && (github.event_name != 'workflow_dispatch' || inputs.notify) }}
-        continue-on-error: true
-        working-directory: advisor
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          NOTIFY_LANG: ${{ vars.NOTIFY_LANG || 'zh' }}
-          SITE_URL: ${{ github.event.inputs.site_url || 'https://quantstrategylab.github.io/QuantAdvisorResearch' }}
-          REPORT_PATH: ${{ steps.build_report.outputs.report_path }}
-        run: |
-          set -euo pipefail
-          python scripts/notify_advisory_telegram.py \
-            --report "${REPORT_PATH}" \
-            --site-url "${SITE_URL}"

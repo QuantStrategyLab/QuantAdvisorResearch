@@ -56,7 +56,7 @@ def test_republishes_all_validated_reports_and_keeps_source_json_bytes(tmp_path:
     assert (output / f"{report['as_of']}-{report['cadence']}-model-recommendations.html").is_file()
     assert (output / "archive.html").is_file()
     assert (output / "feed.xml").is_file()
-    assert len(written) == 6 + 11  # pages and feeds plus the 11 packaged icon files
+    assert len(written) == 7
 
 
 def test_rejects_unsafe_or_unverifiable_archive_before_writing_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

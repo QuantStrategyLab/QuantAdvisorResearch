@@ -22,8 +22,11 @@ from .advisory_report import (
 from .artifacts import write_report_manifest
 from .market_confirmation import (
     EXCLUDED_SYMBOLS,
+    PriceBar,
     build_market_confirmation_rows,
     collect_symbols,
+    fetch_bars_with_cache,
+    load_cached_bars,
     load_proxy_urls,
     load_theme_momentum,
     write_market_confirmation_csv,
@@ -32,10 +35,16 @@ from .monthly_review import build_monthly_review, render_monthly_review_markdown
 from .publisher import (
     preflight_publish_destinations,
     publish_reports,
+    report_filename,
     require_publish_candidates,
     unique_report_paths_by_content,
 )
 from .recommendation_review import build_recommendation_review, render_recommendation_review_markdown
+from .sector_momentum import (
+    US_SECTOR_ETF_TICKERS,
+    build_top3_candidates_export,
+    evaluate_sector_momentum,
+)
 
 
 DEFAULT_SITE_URL = "https://quantstrategylab.github.io/QuantAdvisorResearch"
@@ -55,6 +64,8 @@ class BuildPipelineResult:
     monthly_review_md: Path | None = None
     recommendation_review_json: Path | None = None
     recommendation_review_md: Path | None = None
+    top3_candidates_json: Path | None = None
+    top3_candidates_latest_json: Path | None = None
     site_output_dir: Path | None = None
     recovered_report_count: int = 0
 
@@ -216,26 +227,131 @@ def recover_published_reports(
     return paths
 
 
+def load_sector_momentum_artifact(
+    *,
+    as_of: dt.date,
+    benchmark: str = "SPY",
+    proxy_urls: list[str] | None = None,
+    use_network: bool = False,
+    cache_dir: str | Path | None = None,
+    cache_max_age_days: int = 14,
+) -> dict[str, object]:
+    """Load/fetch US sector ETF + SPY daily bars and evaluate TSMOM + shadow Residual Momentum."""
+
+    normalized_benchmark = benchmark.strip().upper()
+    if normalized_benchmark != "SPY":
+        raise ValueError(f"sector_momentum requires benchmark='SPY', got {benchmark!r}")
+
+    resolved_proxies = proxy_urls or []
+    bars_by_symbol: dict[str, list[PriceBar]] = {}
+
+    def _load_bars(symbol: str) -> list[PriceBar]:
+        if use_network:
+            try:
+                bars, _source, _warning = fetch_bars_with_cache(
+                    symbol,
+                    as_of=as_of,
+                    proxy_urls=resolved_proxies,
+                    cache_dir=cache_dir,
+                    cache_max_age_days=cache_max_age_days,
+                )
+                return bars
+            except Exception as exc:  # noqa: BLE001 - degrade gracefully when a single ticker fetch fails.
+                print(f"sector_momentum_notice: symbol_fetch_unavailable symbol={symbol} reason={type(exc).__name__}")
+                return []
+        return load_cached_bars(
+            symbol,
+            as_of=as_of,
+            cache_dir=cache_dir,
+            max_age_days=cache_max_age_days,
+        )
+
+    spy_bars = _load_bars(normalized_benchmark)
+    for ticker in US_SECTOR_ETF_TICKERS:
+        bars_by_symbol[ticker] = _load_bars(ticker)
+    return evaluate_sector_momentum(bars_by_symbol, spy_bars, as_of=as_of, benchmark=normalized_benchmark)
+
+
+def build_top3_candidates_for_report(
+    report: dict[str, object],
+    *,
+    site_url: str,
+) -> dict[str, object]:
+    """Build structured Top-3 JSON matching the report's actual final_decisions."""
+
+    as_of_iso = str(report.get("as_of") or "")
+    report_url = f"{site_url.rstrip('/')}/{report_filename(report)}"
+    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+    sector_momentum = report.get("sector_momentum") if isinstance(report.get("sector_momentum"), dict) else None
+    if summary.get("source_mode") == "standalone_sector_etf" and sector_momentum is not None:
+        return build_top3_candidates_export(
+            as_of=as_of_iso,
+            sector_momentum=sector_momentum,
+            report_url=report_url,
+        )
+
+    # For non-standalone reports where legacy watchlist/events drove final_decisions,
+    # keep candidates strictly aligned with the linked report's actual final_decisions.
+    decisions = report.get("final_decisions") if isinstance(report.get("final_decisions"), dict) else {}
+    recs = decisions.get("recommendations") if isinstance(decisions.get("recommendations"), list) else []
+    regime = report.get("market_regime") if isinstance(report.get("market_regime"), dict) else {}
+    market_regime_out = {
+        "spy_vs_sma200_pct": regime.get("spy_vs_sma200_pct"),
+        "above_sma200": regime.get("above_sma200"),
+        "spy_realized_vol_20d": regime.get("spy_realized_vol_20d"),
+        "label": str(regime.get("label") or "insufficient_data"),
+        "absorption_ratio": regime.get("absorption_ratio"),
+    }
+    candidates_out = []
+    for index, pick in enumerate(recs[:3], start=1):
+        if not isinstance(pick, dict) or not pick.get("symbol"):
+            continue
+        reasons = pick.get("why_selected")
+        reason_text = str(reasons[0]) if isinstance(reasons, list) and reasons else str(pick.get("prospect_summary") or "")
+        candidates_out.append(
+            {
+                "as_of": as_of_iso,
+                "ticker": str(pick["symbol"]).upper(),
+                "exchange": "US",
+                "rank": index,
+                "reason": reason_text,
+                "report_url": report_url,
+                "tsmom_12m": pick.get("tsmom_12m"),
+                "residual_momentum_rank": pick.get("residual_momentum_rank"),
+                "execution_allowed": False,
+            }
+        )
+    return {
+        "schema_version": "1",
+        "as_of": as_of_iso,
+        "execution_allowed": False,
+        "model_primary": str((sector_momentum or {}).get("model_primary") or "tsmom_12m"),
+        "model_shadow": str((sector_momentum or {}).get("model_shadow") or "residual_momentum_12m"),
+        "market_regime": market_regime_out,
+        "candidates": candidates_out,
+    }
+
+
 def build_advisory_artifacts(
     *,
     as_of: dt.date,
     cadence: str,
-    political_events_path: str | Path,
-    political_watchlist_path: str | Path,
-    ai_signal_path: str | Path | None,
-    theme_momentum_path: str | Path | None,
-    market_confirmation_path: str | Path | None,
+    political_events_path: str | Path | None = None,
+    political_watchlist_path: str | Path | None = None,
+    ai_signal_path: str | Path | None = None,
+    theme_momentum_path: str | Path | None = None,
+    market_confirmation_path: str | Path | None = None,
     output_dir: str | Path,
-    max_candidates: int,
-    market_benchmark: str,
-    market_max_symbols: int,
-    market_request_pause_seconds: float,
-    market_proxy_list: str | Path | None,
-    market_proxy_urls: str,
-    market_proxy_pool_url: str,
-    market_use_network: bool,
-    market_cache_dir: str | Path | None,
-    market_cache_max_age_days: int,
+    max_candidates: int = 12,
+    market_benchmark: str = "SPY",
+    market_max_symbols: int = 80,
+    market_request_pause_seconds: float = 0.2,
+    market_proxy_list: str | Path | None = None,
+    market_proxy_urls: str = "",
+    market_proxy_pool_url: str = "",
+    market_use_network: bool = True,
+    market_cache_dir: str | Path | None = None,
+    market_cache_max_age_days: int = 14,
     monthly_review: bool = False,
     previous_report_path: str | Path | None = None,
     recommendation_review: bool = False,
@@ -243,18 +359,44 @@ def build_advisory_artifacts(
     site_url: str = DEFAULT_SITE_URL,
     feed_title: str = DEFAULT_FEED_TITLE,
     recover_site_archive: bool = False,
+    overwrite_existing: bool = False,
 ) -> BuildPipelineResult:
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
+    resolved_political_events = existing_optional_path(political_events_path) if political_events_path else None
+    if political_events_path and resolved_political_events is None:
+        required_path(political_events_path, label="political events")
+    resolved_political_watchlist = (
+        existing_optional_path(political_watchlist_path) if political_watchlist_path else None
+    )
+    if political_watchlist_path and resolved_political_watchlist is None:
+        required_path(political_watchlist_path, label="political watchlist")
     resolved_theme_momentum = existing_optional_path(theme_momentum_path)
     resolved_ai_signal = required_path(ai_signal_path, label="ai signal") if ai_signal_path else None
+
+    is_standalone = not resolved_political_events and not resolved_political_watchlist
+    proxy_urls = load_proxy_urls(
+        proxy_list_path=market_proxy_list,
+        proxy_urls_text=market_proxy_urls,
+        proxy_pool_url=market_proxy_pool_url,
+    )
+    sector_momentum: dict[str, object] | None = None
+    if is_standalone:
+        sector_momentum = load_sector_momentum_artifact(
+            as_of=as_of,
+            benchmark=market_benchmark,
+            proxy_urls=proxy_urls,
+            use_network=market_use_network,
+            cache_dir=market_cache_dir,
+            cache_max_age_days=market_cache_max_age_days,
+        )
 
     market_path = existing_optional_path(market_confirmation_path)
     if market_path is None:
         generated_market_path = output / f"market_confirmation_{as_of.isoformat()}.csv"
         market_path = build_market_confirmation_artifact(
             as_of=as_of,
-            political_watchlist_path=political_watchlist_path,
+            political_watchlist_path=resolved_political_watchlist,
             ai_signal_path=resolved_ai_signal,
             theme_momentum_path=resolved_theme_momentum,
             output_path=generated_market_path,
@@ -272,28 +414,63 @@ def build_advisory_artifacts(
     report_json = output / f"advisory_report_{as_of.isoformat()}.json"
     report_md = output / f"advisory_report_{as_of.isoformat()}.md"
     report_manifest = Path(f"{report_json}.manifest.json")
-    report = build_advisory_report(
-        as_of=as_of.isoformat(),
-        cadence=cadence,
-        political_events_path=political_events_path,
-        political_watchlist_path=political_watchlist_path,
-        ai_signal_path=resolved_ai_signal,
-        theme_momentum_path=resolved_theme_momentum,
-        market_confirmation_path=market_path,
-        max_candidates=max_candidates,
-    )
-    write_json(report_json, report)
-    write_text(report_md, render_markdown(report))
-    write_report_manifest(
-        report=report,
-        report_path=report_json,
-        markdown_path=report_md,
-        manifest_path=report_manifest,
-        repository=os.environ.get("GITHUB_REPOSITORY"),
-        git_sha=os.environ.get("GITHUB_SHA"),
-        run_id=os.environ.get("GITHUB_RUN_ID"),
-        run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
-    )
+
+    locked_existing = False
+    if not overwrite_existing and report_json.exists():
+        try:
+            existing_report = json.loads(report_json.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing_report = None
+        if isinstance(existing_report, dict) and str(existing_report.get("as_of", "")) == as_of.isoformat():
+            report = existing_report
+            locked_existing = True
+            print(f"advisory_report_locked: preserving existing report for as_of={as_of.isoformat()}")
+
+    if not locked_existing:
+        report = build_advisory_report(
+            as_of=as_of.isoformat(),
+            cadence=cadence,
+            political_events_path=resolved_political_events,
+            political_watchlist_path=resolved_political_watchlist,
+            ai_signal_path=resolved_ai_signal,
+            theme_momentum_path=resolved_theme_momentum,
+            market_confirmation_path=market_path,
+            sector_momentum=sector_momentum,
+            max_candidates=max_candidates,
+        )
+        write_json(report_json, report)
+        write_text(report_md, render_markdown(report))
+        write_report_manifest(
+            report=report,
+            report_path=report_json,
+            markdown_path=report_md,
+            manifest_path=report_manifest,
+            repository=os.environ.get("GITHUB_REPOSITORY"),
+            git_sha=os.environ.get("GITHUB_SHA"),
+            run_id=os.environ.get("GITHUB_RUN_ID"),
+            run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+        )
+    else:
+        if not report_md.exists():
+            write_text(report_md, render_markdown(report))
+        if not report_manifest.exists():
+            write_report_manifest(
+                report=report,
+                report_path=report_json,
+                markdown_path=report_md,
+                manifest_path=report_manifest,
+                repository=os.environ.get("GITHUB_REPOSITORY"),
+                git_sha=os.environ.get("GITHUB_SHA"),
+                run_id=os.environ.get("GITHUB_RUN_ID"),
+                run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+            )
+
+    top3_payload = build_top3_candidates_for_report(report, site_url=site_url)
+    top3_candidates_json = output / f"top3_candidates_{as_of.isoformat()}.json"
+    top3_candidates_latest_json = output / "top3_candidates_latest.json"
+    if not (locked_existing and top3_candidates_json.exists()):
+        write_json(top3_candidates_json, top3_payload)
+    write_json(top3_candidates_latest_json, top3_payload)
 
     monthly_review_json: Path | None = None
     monthly_review_md: Path | None = None
@@ -360,6 +537,26 @@ def build_advisory_artifacts(
             copy_if_different(Path(path), site_output / Path(path).name)
         copy_if_different(report_md, site_output / report_md.name)
         copy_if_different(report_manifest, site_output / report_manifest.name)
+        # Emit/preserve dated top3_candidates_<as_of>.json for every published report
+        # and point top3_candidates_latest.json strictly to the latest as_of (never regressing on backfills).
+        loaded_for_export: list[tuple[str, bool, dict[str, object]]] = []
+        for path in report_paths:
+            loaded = json.loads(Path(path).read_text(encoding="utf-8"))
+            rep_as_of = str(loaded.get("as_of") or "")
+            if not rep_as_of:
+                continue
+            exported = build_top3_candidates_for_report(loaded, site_url=site_url)
+            write_json(site_output / f"top3_candidates_{rep_as_of}.json", exported)
+            is_v2 = isinstance(loaded.get("sector_momentum"), dict)
+            loaded_for_export.append((rep_as_of, is_v2, exported))
+        v2_exports = [item for item in loaded_for_export if item[1]]
+        latest_pool = v2_exports or loaded_for_export
+        if latest_pool:
+            latest_export = max(latest_pool, key=lambda item: item[0])[2]
+            write_json(site_output / "top3_candidates_latest.json", latest_export)
+        else:
+            copy_if_different(top3_candidates_json, site_output / top3_candidates_json.name)
+            copy_if_different(top3_candidates_latest_json, site_output / top3_candidates_latest_json.name)
         if recommendation_review_json and recommendation_review_md:
             copy_if_different(recommendation_review_json, site_output / recommendation_review_json.name)
             copy_if_different(recommendation_review_md, site_output / recommendation_review_md.name)
@@ -376,6 +573,8 @@ def build_advisory_artifacts(
         monthly_review_md=monthly_review_md,
         recommendation_review_json=recommendation_review_json,
         recommendation_review_md=recommendation_review_md,
+        top3_candidates_json=top3_candidates_json,
+        top3_candidates_latest_json=top3_candidates_latest_json,
         site_output_dir=site_output,
         recovered_report_count=len(recovered_report_paths),
     )
@@ -385,8 +584,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build advisory report, market confirmation, optional review, and optional site.")
     parser.add_argument("--as-of", required=True, help="Report date in YYYY-MM-DD format.")
     parser.add_argument("--cadence", required=True, choices=("daily", "weekly", "monthly"))
-    parser.add_argument("--political-events", required=True, help="Political event CSV.")
-    parser.add_argument("--political-watchlist", required=True, help="Political watchlist CSV.")
+    parser.add_argument("--political-events", help="Optional political event CSV.")
+    parser.add_argument("--political-watchlist", help="Optional political watchlist CSV.")
     parser.add_argument("--ai-signal", help="Research signal context JSON.")
     parser.add_argument("--theme-momentum", help="Theme momentum snapshot JSON. Missing files are skipped.")
     parser.add_argument("--market-confirmation", help="Optional prebuilt market confirmation CSV.")
@@ -408,6 +607,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--site-url", default=DEFAULT_SITE_URL)
     parser.add_argument("--feed-title", default=DEFAULT_FEED_TITLE)
     parser.add_argument("--recover-site-archive", action="store_true", help="Recover prior report JSONs from published site index.")
+    parser.add_argument("--overwrite-existing", action="store_true", help="Allow overwriting an already-locked report for the same as_of.")
     return parser
 
 
@@ -439,6 +639,7 @@ def main(argv: list[str] | None = None) -> None:
         site_url=args.site_url,
         feed_title=args.feed_title,
         recover_site_archive=args.recover_site_archive,
+        overwrite_existing=args.overwrite_existing,
     )
     print(
         "advisory_artifacts_built "
