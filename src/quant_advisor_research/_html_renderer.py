@@ -1774,7 +1774,8 @@ def _method_disclaimer_section() -> str:
         <p class="method-line small muted">{visible_line}</p>
         <div class="tips">
           {_tip("方法说明", "Method", method_note)}
-          <a class="method-link" href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "Method documentation")}</a>
+          <a class="method-link" data-l="zh" lang="zh-CN" href="{html.escape(METHOD_DOC_URL, quote=True)}">方法说明</a>
+          <a class="method-link" data-l="en" lang="en" href="{html.escape(METHOD_DOC_URL_EN, quote=True)}">Method documentation</a>
           {_tip(
               "免责声明",
               "Disclaimer",

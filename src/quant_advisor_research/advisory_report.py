@@ -1890,6 +1890,12 @@ def _build_sector_momentum_outputs(
 
     regime = sector_momentum.get("market_regime") or {}
     regime_label = str(regime.get("label") or "insufficient_data")
+    vol_20d = regime.get("spy_realized_vol_20d")
+    vol_suffix = (
+        f"（20d 年化波动率 {display_percent(vol_20d)}）"
+        if isinstance(vol_20d, (int, float)) and not isinstance(vol_20d, bool)
+        else ""
+    )
     ranked = [item for item in sector_momentum.get("universe_rankings", []) if isinstance(item, dict)]
     top_candidates = [item for item in sector_momentum.get("top_candidates", []) if isinstance(item, dict)]
     top_tickers = {str(item["ticker"]) for item in top_candidates}
@@ -1918,7 +1924,7 @@ def _build_sector_momentum_outputs(
         resid_text = f"#{resid_rank}（得分 {display_number(resid_score)}）" if resid_rank is not None else "数据不足"
         reason_line = (
             f"主模型 TSMOM 12M={tsmom_pct}（{'正向趋势' if positive_trend else '非正向趋势'}），"
-            f"影子模型 Residual Momentum 排名 {resid_text}，SPY 市场状态={regime_label}。"
+            f"影子模型 Residual Momentum 排名 {resid_text}，SPY 市场状态={regime_label}{vol_suffix}。"
         )
         recommendations.append(
             {
