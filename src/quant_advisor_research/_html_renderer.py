@@ -455,8 +455,12 @@ SITE_MEDIA_CSS = """
       body { font-size: 15px; }
       .wrap { padding: 0 16px; }
       h1 { font-size: 24px; }
-      .utility .wrap { flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+      /* One row on phones: the mark stays, the name is kept for screen readers only. */
+      .utility .wrap { min-height: 52px; gap: 10px; }
       .brand-unit, .brand-sep { display: none; }
+      .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .controls { gap: 6px; }
+      .seg button { padding: 6px 9px; }
       .primary-nav ul { overflow-x: auto; }
       .primary-nav a { padding: 11px 10px; }
       .panel-head, .panel-body { padding-left: 16px; padding-right: 16px; }
@@ -1774,7 +1778,8 @@ def _method_disclaimer_section() -> str:
         <p class="method-line small muted">{visible_line}</p>
         <div class="tips">
           {_tip("方法说明", "Method", method_note)}
-          <a class="method-link" href="{html.escape(METHOD_DOC_URL, quote=True)}">{_t("方法说明", "Method documentation")}</a>
+          <a class="method-link" href="{html.escape(METHOD_DOC_URL, quote=True)}" data-l="zh" lang="zh-CN">方法说明</a>
+          <a class="method-link" href="{html.escape(METHOD_DOC_URL_EN, quote=True)}" data-l="en" lang="en">Method documentation</a>
           {_tip(
               "免责声明",
               "Disclaimer",
