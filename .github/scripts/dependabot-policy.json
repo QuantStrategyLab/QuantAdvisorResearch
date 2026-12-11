@@ -1,11 +1,6 @@
 {
   "action_files": [
-    ".github/workflows/ci.yml",
-    ".github/workflows/cross_repo_smoke.yml",
-    ".github/workflows/docs-check.yml",
-    ".github/workflows/engineering-governance.yml",
-    ".github/workflows/monthly_advisory_review.yml",
-    ".github/workflows/qar_d3_daily_preview_artifact.yml"
+    ".github/workflows/ci.yml"
   ],
   "files": [
     "pyproject.toml",
