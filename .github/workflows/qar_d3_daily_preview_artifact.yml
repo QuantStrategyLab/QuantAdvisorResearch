@@ -79,11 +79,33 @@ jobs:
           path: ${{ steps.build.outputs.evidence }}
           if-no-files-found: error
       - name: Download preview members
+        id: dl_bundle
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: qar-d3-preview-bundle
+          path: ${{ runner.temp }}/qar-d3-download/bundle
+      - name: Wait before retrying download preview members
+        if: steps.dl_bundle.outcome == 'failure'
+        run: sleep 15
+      - name: Retry download preview members
+        if: steps.dl_bundle.outcome == 'failure'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: qar-d3-preview-bundle
           path: ${{ runner.temp }}/qar-d3-download/bundle
       - name: Download build evidence
+        id: dl_evidence
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: qar-d3-build-evidence
+          path: ${{ runner.temp }}/qar-d3-download/evidence
+      - name: Wait before retrying download build evidence
+        if: steps.dl_evidence.outcome == 'failure'
+        run: sleep 15
+      - name: Retry download build evidence
+        if: steps.dl_evidence.outcome == 'failure'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: qar-d3-build-evidence
