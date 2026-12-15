@@ -22,5 +22,11 @@
   "dependabot_template_exemption": true,
   "max_evidence_age_hours": 168,
   "blocking_severity": "P2",
-  "block_unresolved_threads": false
+  "block_unresolved_threads": false,
+  "require_owner_approval_on_r2": true,
+  "owner_approval_paths": [
+    ".github/workflows/",
+    ".github/governance/",
+    ".github/scripts/"
+  ]
 }
