@@ -3,7 +3,6 @@ from __future__ import annotations
 from quant_advisor_research._html_renderer import (
     MAIN_SITE_URL,
     METHOD_DOC_URL,
-    METHOD_DOC_URL_EN,
     render_index_html,
 )
 from quant_advisor_research.advisory_report import (
@@ -125,5 +124,4 @@ def test_html_chrome_links_english_method_doc_and_main_site() -> None:
     }
     page = render_index_html([report])
     assert METHOD_DOC_URL in page
-    assert METHOD_DOC_URL_EN in page
     assert f'href="{MAIN_SITE_URL}"' in page

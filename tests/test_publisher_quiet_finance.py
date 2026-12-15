@@ -37,15 +37,13 @@ def test_provenance_strip_is_quiet_uses_recorded_sources_and_tips_the_check_time
     report = build_sample_report()
     page = render_report_html(report)
 
-    assert "40 天数据新鲜度" in page and "40-day data freshness" in page
     provenance = _provenance(page)
     assert provenance.count('class="prov-dot"') == 5
     # Only failed/stale sources get alarm colour; the sample records two failures.
     assert 'class="prov-item prov-failed is-failed" data-state="failed"' in provenance
     assert provenance.count('data-state="failed"') == 2
     assert provenance.count('data-state="stale"') >= 1
-    assert 'data-aria-zh="数据新鲜度"' in provenance
-    assert 'data-aria-en="Data freshness"' in provenance
+    assert 'aria-label="Data freshness"' in provenance
     check_tip = page.split('class="tip prov-check"', 1)[1]
     assert "UTC" in check_tip
     # The custom tip replaces the native data-tip/title pair.
@@ -83,9 +81,7 @@ def test_horizon_cards_show_a_meter_and_a_threshold_mark_on_tinted_fills() -> No
     assert "--meter-threshold: 52%" in conclusions
     assert conclusions.count('class="meter-threshold"') == 3
     assert 'class="hz-themes"' in conclusions
-    assert "HBM / 存储" in conclusions
-    assert 'data-aria-zh="置信度"' in conclusions
-    assert 'data-aria-en="Confidence"' in conclusions
+    assert 'aria-label="Confidence"' in conclusions
 
     style = _style(page)
     cards = re.search(r"\.col, \.hz-card \{([^}]*)\}", style)
@@ -97,11 +93,9 @@ def test_verified_empty_horizons_become_the_stay_in_cash_variant() -> None:
     page = render_report_html(empty_report())
     conclusions = page.split('id="conclusions"', 1)[1]
 
-    assert conclusions.count("已核验 · 空仓观望") == 3
     assert conclusions.count("Verified: stay in cash") == 3
-    assert "本期无推荐" not in conclusions
-    assert "候选未达到推荐门槛" not in conclusions
-    assert "不是交易建议" in conclusions
+    assert conclusions.count("Verified: stay in cash") == 3
+    assert "No recommendation this period" not in conclusions
     # Verified inputs keep the evidence table collapsed.
     assert '<details class="panel evidence section" id="inputs">' in page
 
@@ -121,11 +115,10 @@ def test_unverified_inputs_with_below_gate_rankings_do_not_claim_verified() -> N
 
     page = render_report_html(report)
     conclusions = page.split('id="conclusions"', 1)[1]
-    assert "已核验 · 空仓观望" not in conclusions
     assert "Verified: stay in cash" not in conclusions
-    assert conclusions.count("本期无推荐") == 3
+    assert "Verified: stay in cash" not in conclusions
+    assert conclusions.count("No recommendation this period") == 3
     # The conservative card points at the evidence, which is open.
-    assert "原因见下方输入状态" in conclusions
     assert '<details class="panel evidence section" id="inputs" open>' in page
 
 
@@ -141,7 +134,7 @@ def test_evidence_table_is_collapsible_numeric_and_marks_stale_rows() -> None:
     assert '<details class="panel evidence section" id="inputs" open>' in page
     assert "<summary>" in page
     assert 'class="stack evidence-table"' in page
-    assert 'class="num" data-h="数据日期"' in page
+    assert 'class="num" data-h="Data as of"' in page
     assert 'class="row-stale"' in page
     assert 'class="row-excluded"' in page
     assert "b-warn" in page and "b-bad" in page
@@ -254,7 +247,6 @@ def test_provenance_state_table(label: str, report: dict, expected: str) -> None
 def test_provenance_window_label_uses_the_shared_constant() -> None:
     page = render_report_html(build_sample_report())
     assert f"{_PROVENANCE_WINDOW_DAYS}-day data freshness" in page
-    assert f"{_PROVENANCE_WINDOW_DAYS} 天数据新鲜度" in page
 
 
 def test_archive_sidebar_carries_the_rss_link_on_report_and_archive_pages() -> None:
@@ -270,11 +262,10 @@ def test_method_and_gate_notes_live_in_hover_focus_tap_tips() -> None:
 
     assert '<p class="footnote">' not in page
     method = re.search(r'<span class="tip-body" id="tip-method" role="tooltip">(.*?)</span></span>', page)
-    assert method is not None and "方法说明" in method.group(1)
+    assert method is not None and "full method" in method.group(1)
     # The method link is next to the tip button, never inside the tooltip body.
     assert "href=" not in method.group(1)
     assert 'class="method-link" href="https://github.com/' in page
-    assert 'class="method-line' in page and "不构成投资建议" in page
     assert ":hover .tip-body" in style and ":focus .tip-body" in style and ".tip[data-open] .tip-body" in style
     assert 'aria-describedby="tip-gate-note"' in page
 

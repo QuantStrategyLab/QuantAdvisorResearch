@@ -15,6 +15,8 @@ from quant_advisor_research.build_pipeline import build_advisory_artifacts
 from quant_advisor_research.contracts import validate_advisory_report
 from quant_advisor_research.market_confirmation import PriceBar, fetch_yahoo_bars, write_cached_bars
 from quant_advisor_research.recommendation_reason import format_empty_recommendation_reason
+from quant_advisor_research.research_sections import InsufficientMarketDataError
+from quant_advisor_research.stock_config import STOCK_TICKERS
 from quant_advisor_research.recommendation_review import (
     build_recommendation_review,
     render_recommendation_review_markdown,
@@ -252,6 +254,9 @@ def test_standalone_build_pipeline_with_cached_sector_etfs_emits_top3_and_site(t
         drift = 0.0012 - idx * 0.00025
         rets = [drift + 0.8 * spy_rets[i] + 0.002 * math.cos(i * (idx + 1.1)) for i in range(259)]
         write_cached_bars(ticker, _bars_from_daily_returns(dates, rets), cache_dir=cache_dir)
+    for idx, ticker in enumerate(STOCK_TICKERS):
+        rets = [0.0008 - idx * 0.00003 + 0.9 * spy_rets[i] for i in range(259)]
+        write_cached_bars(ticker, _bars_from_daily_returns(dates, rets), cache_dir=cache_dir)
 
     result = build_advisory_artifacts(
         as_of=as_of,
@@ -274,8 +279,11 @@ def test_standalone_build_pipeline_with_cached_sector_etfs_emits_top3_and_site(t
     assert report["market_regime"]["label"] == "risk_on_trend"
 
     md_text = result.report_md.read_text(encoding="utf-8")
-    assert "TSMOM" in md_text
-    assert "Residual Momentum" in md_text
+    assert "tsmom_12m" in md_text
+    assert "residual_momentum_12m" in md_text
+    assert "Research only, not investment advice, not a trading instruction" in md_text
+    assert "Stock watchlist observations" in md_text
+    assert report["research_sections"]["stock_section"]["execution_allowed"] is False
 
     assert result.top3_candidates_json is not None and result.top3_candidates_json.is_file()
     assert result.top3_candidates_latest_json is not None and result.top3_candidates_latest_json.is_file()
@@ -364,8 +372,10 @@ def test_forward_review_ledger_reports_beat_spy_rate_mean_excess_and_matured_wee
         assert item["start_price_date"] >= item["report_as_of"]
         assert isinstance(item["beat_spy"], bool)
     md = render_recommendation_review_markdown(review)
-    assert "成熟周数：2" in md
-    assert "跑赢 SPY 胜率" in md
+    assert "Matured weeks: 2" in md
+    assert "Share beating SPY" in md
+    assert "Trading costs, slippage and taxes are ignored" in md
+    assert "overlapping" in md
 
 
 def test_v2_review_enforces_strict_next_day_aligned_dates_v2_isolation_and_iso_weeks(tmp_path: Path) -> None:
@@ -526,26 +536,23 @@ def test_advisory_report_rejects_future_or_executable_sector_momentum_and_non_sp
 
 def test_empty_cache_and_all_negative_trend_reasons_are_accurate(tmp_path: Path) -> None:
     as_of = dt.date(2026, 5, 30)
-    # 1. Empty cache -> 0 candidates scored, max_score None, explains insufficient price history.
-    empty_res = build_advisory_artifacts(
-        as_of=as_of,
-        cadence="weekly",
-        output_dir=tmp_path / "empty",
-        market_use_network=False,
-        market_cache_dir=tmp_path / "no-cache",
-    )
-    empty_report = json.loads(empty_res.report_json.read_text(encoding="utf-8"))
-    assert empty_report["final_decisions"]["candidate_count"] == 0
-    assert empty_report["final_decisions"]["horizon_summary"]["medium"]["max_score"] is None
-    empty_reason = format_empty_recommendation_reason(empty_report, lang="zh")
-    assert "历史行情不足" in empty_reason
-    assert "AI 信号" not in empty_reason
+    # 1. Empty cache is a real failure: fail loudly instead of publishing an empty report.
+    with pytest.raises(InsufficientMarketDataError):
+        build_advisory_artifacts(
+            as_of=as_of,
+            cadence="weekly",
+            output_dir=tmp_path / "empty",
+            market_use_network=False,
+            market_cache_dir=tmp_path / "no-cache",
+        )
 
     # 2. All sectors priced & all negative TSMOM -> defensive negative-trend explanation.
     cache_dir = tmp_path / "neg-cache"
     dates = _trading_dates(dt.date(2026, 5, 29), 260)
     write_cached_bars("SPY", _bars_from_daily_returns(dates, [-0.0006] * 259), cache_dir=cache_dir)
     for ticker in US_SECTOR_ETF_TICKERS:
+        write_cached_bars(ticker, _bars_from_daily_returns(dates, [-0.0008] * 259), cache_dir=cache_dir)
+    for ticker in STOCK_TICKERS:
         write_cached_bars(ticker, _bars_from_daily_returns(dates, [-0.0008] * 259), cache_dir=cache_dir)
     neg_res = build_advisory_artifacts(
         as_of=as_of,
@@ -575,6 +582,9 @@ def test_pipeline_locks_existing_as_of_preserves_archive_top3_and_latest_does_no
             _bars_from_daily_returns(dates, [drift + 0.8 * r for r in spy_rets]),
             cache_dir=cache_dir,
         )
+    for ticker in STOCK_TICKERS:
+        rets = [0.0005 + 0.8 * r for r in spy_rets]
+        write_cached_bars(ticker, _bars_from_daily_returns(dates, rets), cache_dir=cache_dir)
 
     out_dir = tmp_path / "out"
     first = build_advisory_artifacts(
@@ -666,7 +676,7 @@ def test_top3_export_rejects_mismatched_as_of_date() -> None:
 
 
 def test_standalone_reason_displays_20d_vol_and_disclaimer_en_method_link() -> None:
-    from quant_advisor_research._html_renderer import METHOD_DOC_URL_EN, _method_disclaimer_section
+    from quant_advisor_research._html_renderer import METHOD_DOC_URL, _method_disclaimer_section
     from quant_advisor_research.advisory_report import _build_sector_momentum_outputs
 
     recs, _ = _build_sector_momentum_outputs(
@@ -691,11 +701,11 @@ def test_standalone_reason_displays_20d_vol_and_disclaimer_en_method_link() -> N
         }
     )
     assert len(recs) == 1
-    assert "20d 年化波动率" in recs[0]["reasons"][0]
+    assert "20d annualised volatility" in recs[0]["reasons"][0]
     assert "18.4%" in recs[0]["reasons"][0]
 
     disclaimer_html = _method_disclaimer_section()
-    assert f'class="method-link" href="{METHOD_DOC_URL_EN}" data-l="en" lang="en"' in disclaimer_html
+    assert f'class="method-link" href="{METHOD_DOC_URL}">Method documentation' in disclaimer_html
 
 
 

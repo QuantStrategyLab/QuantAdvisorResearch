@@ -128,33 +128,33 @@ CADENCE_LABELS_ZH = {
 }
 
 SECTOR_LABELS_ZH = {
-    "technology": "科技",
-    "energy": "能源",
-    "financials": "金融",
-    "healthcare": "医疗",
-    "industrials": "工业",
-    "consumer": "消费",
-    "consumer_discretionary": "可选消费",
-    "communication_services": "通信服务",
-    "utilities": "公用事业",
+    "technology": "Technology",
+    "energy": "Energy",
+    "financials": "Financials",
+    "healthcare": "Health care",
+    "industrials": "Industrials",
+    "consumer": "Consumer",
+    "consumer_discretionary": "Consumer discretionary",
+    "communication_services": "Communication services",
+    "utilities": "Utilities",
 }
 
 THEME_LABELS_ZH = {
-    "ai_compute": "AI 算力平台",
-    "hbm_memory": "HBM / 存储",
-    "foundry_semicap": "晶圆代工 / 半导体设备",
-    "ai_server_infrastructure": "AI 服务器 / 数据中心硬件",
-    "data_center_power": "数据中心电力与冷却",
-    "cybersecurity": "企业网络安全",
-    "defense_aerospace": "国防与航空航天",
-    "energy_security": "能源安全 / 油气",
-    "clean_energy_grid": "清洁能源 / 电网",
-    "financial_market_infrastructure": "金融与市场基础设施",
-    "healthcare_policy": "医疗政策 / 管理式医疗",
-    "consumer_platforms": "消费平台 / 广告",
-    "industrial_automation": "工业自动化 / 回流制造",
-    "crypto_infrastructure": "加密资产基础设施",
-    "automobility_ev": "汽车智能化 / EV 转型",
+    "ai_compute": "AI compute platforms",
+    "hbm_memory": "HBM / memory",
+    "foundry_semicap": "Foundry / semiconductor equipment",
+    "ai_server_infrastructure": "AI servers / data-center hardware",
+    "data_center_power": "Data-center power and cooling",
+    "cybersecurity": "Enterprise cybersecurity",
+    "defense_aerospace": "Defense and aerospace",
+    "energy_security": "Energy security / oil and gas",
+    "clean_energy_grid": "Clean energy / grid",
+    "financial_market_infrastructure": "Financial and market infrastructure",
+    "healthcare_policy": "Health policy / managed care",
+    "consumer_platforms": "Consumer platforms / advertising",
+    "industrial_automation": "Industrial automation / reshoring",
+    "crypto_infrastructure": "Crypto infrastructure",
+    "automobility_ev": "Automotive intelligence / EV transition",
 }
 
 COMPANY_PROFILES_ZH = {
@@ -759,13 +759,13 @@ def display_percent(value: Any, *, digits: int = 1) -> str:
 
 def sector_label(value: Any) -> str:
     text = str(value or "").strip()
-    return SECTOR_LABELS_ZH.get(text, text or "未分类")
+    return SECTOR_LABELS_ZH.get(text, text or "Uncategorized")
 
 
 def theme_label(theme_id: Any, theme_name: Any = "") -> str:
     theme_key = str(theme_id or "").strip()
     fallback = str(theme_name or "").strip()
-    return THEME_LABELS_ZH.get(theme_key, fallback or theme_key or "未分类主题")
+    return THEME_LABELS_ZH.get(theme_key, fallback or theme_key or "Uncategorized theme")
 
 
 def event_evidence_label(confidence: Any) -> str:
@@ -1892,7 +1892,7 @@ def _build_sector_momentum_outputs(
     regime_label = str(regime.get("label") or "insufficient_data")
     vol_20d = regime.get("spy_realized_vol_20d")
     vol_suffix = (
-        f"（20d 年化波动率 {display_percent(vol_20d)}）"
+        f" (20d annualised volatility {display_percent(vol_20d)})"
         if isinstance(vol_20d, (int, float)) and not isinstance(vol_20d, bool)
         else ""
     )
@@ -1914,44 +1914,44 @@ def _build_sector_momentum_outputs(
         resid_score = item.get("residual_momentum_score")
         resid_rank = item.get("residual_momentum_rank")
         name = str(item.get("name") or symbol)
-        sector_zh = str(item.get("sector_zh") or item.get("sector_en") or "美股行业 ETF")
+        sector_zh = str(item.get("sector_zh") or item.get("sector_en") or "US sector ETF")
         normalized_score = round(clamp(0.50 + float(tsmom), 0.0, 1.0), 3)
         is_top = symbol in top_tickers
         rating = "recommend" if is_top else ("watch" if positive_trend else "monitor")
         tier = "tier_1" if is_top else ("watchlist" if positive_trend else "monitor")
-        tier_label = {"tier_1": "一级观察", "watchlist": "观察名单", "monitor": "跟踪观察"}[tier]
+        tier_label = {"tier_1": "Screen leader", "watchlist": "Watchlist", "monitor": "Monitor"}[tier]
         tsmom_pct = display_percent(tsmom)
-        resid_text = f"#{resid_rank}（得分 {display_number(resid_score)}）" if resid_rank is not None else "数据不足"
+        resid_text = f"#{resid_rank} (score {display_number(resid_score)})" if resid_rank is not None else "insufficient data"
         reason_line = (
-            f"主模型 TSMOM 12M={tsmom_pct}（{'正向趋势' if positive_trend else '非正向趋势'}），"
-            f"影子模型 Residual Momentum 排名 {resid_text}，SPY 市场状态={regime_label}{vol_suffix}。"
+            f"Primary TSMOM 12M={tsmom_pct} ({'positive trend' if positive_trend else 'no positive trend'}); "
+            f"shadow Residual Momentum rank {resid_text}; SPY regime={regime_label}{vol_suffix}."
         )
         recommendations.append(
             {
                 "symbol": symbol,
                 "name": name,
                 "rating": rating,
-                "rating_label": rating_label(rating),
+                "rating_label": {"recommend": "Screen leader", "watch": "Watchlist", "monitor": "Monitor"}[rating],
                 "recommendation_tier": tier,
                 "recommendation_tier_label": tier_label,
                 "primary_horizon": "medium",
-                "primary_horizon_label": "中线",
-                "primary_horizon_window": HORIZON_WINDOWS["medium"],
-                "horizon_note": "基于 12 个月时间序列动量（TSMOM）筛选并按周更新。",
+                "primary_horizon_label": "Medium term",
+                "primary_horizon_window": "2-12 weeks",
+                "horizon_note": "Screened on 12-month time-series momentum (TSMOM), updated weekly.",
                 "suitable_horizons": ["medium"],
-                "suitable_horizon_windows": {"medium": HORIZON_WINDOWS["medium"]},
+                "suitable_horizon_windows": {"medium": "2-12 weeks"},
                 "strategy_style": "macro_context",
                 "score": normalized_score,
                 "evidence_score": 2 if is_top else (1 if positive_trend else 0),
                 "risk_score": 1 if regime_label == "risk_on_trend" else 2,
                 "source_confidence": "medium" if tsmom is not None else "low",
-                "source_confidence_label": "市场价格已验证" if tsmom is not None else "价格样本不足",
+                "source_confidence_label": "Price data verified" if tsmom is not None else "Insufficient price history",
                 "reasons": [reason_line],
-                "risk_notes": [f"行业集中度与市场状态（{regime_label}）变化可能导致趋势反转。"],
+                "risk_notes": [f"Sector concentration and regime changes ({regime_label}) can reverse a trend."],
                 "evidence_refs": [],
                 "review_checklist": [
-                    "核对下一交易日收盘后相对 SPY 的样本外超额收益。",
-                    "核对主模型 TSMOM 与影子模型 Residual Momentum 的排序分歧。",
+                    "Compare out-of-sample excess return versus SPY after the next close.",
+                    "Compare rank differences between TSMOM and the shadow Residual Momentum model.",
                 ],
                 "tsmom_12m": tsmom,
                 "residual_momentum_score": resid_score,
@@ -1975,10 +1975,10 @@ def _build_sector_momentum_outputs(
                 "symbol": symbol,
                 "name": name,
                 "action": action,
-                "action_label": final_action_label(action),
+                "action_label": {"recommend": "Screen leader", "watch": "Watchlist", "skip": "Not selected"}[action],
                 "primary_horizon": "medium",
-                "primary_horizon_label": "中线",
-                "primary_horizon_window": HORIZON_WINDOWS["medium"],
+                "primary_horizon_label": "Medium term",
+                "primary_horizon_window": "2-12 weeks",
                 "combined_score": normalized_score,
                 "source_score": 0.0,
                 "momentum_score": normalized_score,
@@ -1993,10 +1993,10 @@ def _build_sector_momentum_outputs(
                     f"residual_momentum_rank={resid_rank if resid_rank is not None else 'n/a'}",
                     f"market_regime={regime_label}",
                 ],
-                "business_summary": f"{name}（{sector_zh}，{item.get('exchange', 'NYSE Arca')}）。",
+                "business_summary": f"{name} ({sector_zh}, {item.get('exchange', 'NYSE Arca')}).",
                 "prospect_summary": reason_line,
                 "why_selected": [reason_line],
-                "risk_summary": f"行业 ETF 趋势动量在市场状态切换（当前 {regime_label}）时存在回撤风险。",
+                "risk_summary": f"Sector ETF trend momentum can draw down when the regime shifts (currently {regime_label}).",
                 "tsmom_12m": tsmom,
                 "residual_momentum_score": resid_score,
                 "residual_momentum_rank": resid_rank,
@@ -2024,7 +2024,7 @@ def _build_sector_momentum_outputs(
         },
     }
     final_decisions = {
-        "method": "Primary TSMOM 12m positive-trend ranking over US sector ETFs with Residual Momentum shadow comparator.",
+        "method": "Research screen: primary TSMOM 12m positive-trend ranking over US sector ETFs with a Residual Momentum shadow comparator. Not a buy list.",
         "candidate_count": len(picks),
         "recommendations": recommendations_out,
         "watchlist": watchlist_out,
@@ -2069,6 +2069,8 @@ def build_advisory_report(
     theme_momentum_path: str | Path | None = None,
     market_confirmation_path: str | Path | None = None,
     sector_momentum: dict[str, Any] | None = None,
+    stock_screen: dict[str, Any] | None = None,
+    data_provenance: list[dict[str, Any]] | None = None,
     max_candidates: int = 12,
 ) -> dict[str, Any]:
     if cadence not in ALLOWED_CADENCES:
@@ -2356,7 +2358,7 @@ def build_advisory_report(
             else infer_long_context_missing_reason(ai_signal),
             "top_theme_candidate_symbols": [item["symbol"] for item in theme_first_candidates[:8]],
             "top_recommended_symbols": [item["symbol"] for item in final_decisions["recommendations"][:5]],
-            "review_note": "Intelligent advisory research output. No order, target quantity, account suitability, or portfolio allocation is encoded.",
+            "review_note": "Research only, not investment advice, not a trading instruction. No order, target quantity, account suitability, or portfolio allocation is encoded.",
         },
         "recommendations": recommendations,
         "final_decisions": final_decisions,
@@ -2374,11 +2376,24 @@ def build_advisory_report(
     if sector_momentum is not None:
         report["market_regime"] = sector_momentum.get("market_regime", {})
         report["sector_momentum"] = sector_momentum
+        from .research_sections import build_research_sections  # lazy: avoids an import cycle
+
+        report["research_sections"] = build_research_sections(
+            as_of=as_of_date,
+            generated_at=report["generated_at"],
+            sector_momentum=sector_momentum,
+            stock_screen=stock_screen,
+            provenance=data_provenance or [],
+        )
     validate_advisory_report(report)
     return report
 
 
 def render_markdown(report: dict[str, Any]) -> str:
+    if isinstance(report.get("research_sections"), dict):
+        from .research_render import render_research_markdown  # lazy: avoids an import cycle
+
+        return render_research_markdown(report)
     cadence_label = CADENCE_LABELS_ZH.get(str(report["cadence"]), str(report["cadence"]).title())
     lines = [
         f"# 智慧投顾研究{cadence_label}复盘 - {report['as_of']}",

@@ -1,0 +1,39 @@
+# Research Sections
+
+Reading-only sections published in every standalone report (`report["research_sections"]`).
+Code: `src/quant_advisor_research/research_sections.py`, `research_render.py`.
+
+Disclaimer, shown on the page, Markdown and RSS: "Research only, not investment advice, not a trading instruction".
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| `data_as_of` | Date of the latest price bar used. |
+| `report_as_of` | Report period (last fully closed Saturday). |
+| `generated_at` | UTC time the report was built. |
+| `execution_allowed` | Always `false`. |
+| `etf_section` | Sector ETF screen entries, watchlist, insufficient-history tickers, regime. |
+| `stock_section` | Stock watchlist cards (reasons with sources, risks, horizon), pool, feeds, breadth defense. |
+| `data_provenance` | Per-symbol source, warning, bar count, last bar date, `degraded` flag. |
+
+The site page also shows `Published at`, stamped when the static site is written.
+
+## Method
+
+- 12-month TSMOM: close-to-close return over 252 trading days. Fewer than 252 days
+  gives `rank_status = insufficient_history` and no rank or watchlist entry.
+- ETF shadow model: residual momentum against SPY, ranked only with the full lookback.
+- ETF screen watchlist: top 3 ETFs with a positive full-lookback return. It is a screen result,
+  not a buy list.
+- Returns ignore trading costs and taxes.
+
+## Stock section
+
+See [stock-module.md](stock-module.md): pool, collectors, scoring, card fields and the snapshot access gap.
+
+## Failure and degradation
+
+- Run fails: SPY has no data, fewer than 8 of 11 ETFs or fewer than 15 pool stocks have data.
+- Run succeeds with notes: cache fallback, proxy use, or a missing symbol. These appear
+  under "Method and data quality".

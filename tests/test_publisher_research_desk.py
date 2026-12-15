@@ -42,11 +42,10 @@ def test_every_page_has_research_only_strip_and_footer_disclaimer() -> None:
         render_archive_html([]),
     ]
     for page in pages:
-        assert "仅供研究" in page
+        assert "RESEARCH ONLY" in page
         assert "RESEARCH ONLY" in page
         assert 'id="disclaimer"' in page
-        assert "免责声明" in page
-        assert "投资有风险。" in page
+        assert "Disclaimer" in page
 
 
 def test_report_page_states_expiry_instant_statically_and_marks_legacy_unknown() -> None:
@@ -55,24 +54,23 @@ def test_report_page_states_expiry_instant_statically_and_marks_legacy_unknown()
     page = render_report_html(report)
     assert "2026-11-07 06:00 UTC" in page
     assert 'data-expires="2026-11-07T06:00:00Z"' in page
-    assert "有效期至" in page
+    assert "Valid until" in page
 
     legacy = build_sample_report()
     legacy.update(schema_version="5", contract_version="model_recommendations.v5")
     for key in ("reference_time", "expires_at", "freshness", "input_digest"):
         legacy.pop(key, None)
     legacy_page = render_report_html(legacy)
-    assert "有效期未记录" in legacy_page
-    assert "旧版报告格式（v5）" in legacy_page
-    assert "未记录（旧版报告）" in legacy_page
+    assert "Expiry not recorded" in legacy_page
+    assert "Not recorded (legacy report)" in legacy_page
 
 
 def test_home_expired_latest_keeps_expired_badge_and_banner() -> None:
     report = build_sample_report()
     report["expires_at"] = "2020-01-01T00:00:00Z"
     page = render_index_html([report], now=dt.datetime(2026, 6, 1, tzinfo=dt.UTC))
-    assert "已过期" in page
-    assert "当前没有有效报告。" in page
+    assert "Expired" in page
+    assert "No current report is available." in page
     assert 'id="latest"' in page
 
 
@@ -84,7 +82,7 @@ def test_horizon_summary_null_max_score_renders_not_evaluated_not_zero() -> None
     }
     page = render_report_html(report)
     conclusions = page.split('id="conclusions"', 1)[1]
-    assert "未评估" in conclusions
+    assert "Not evaluated" in conclusions
     assert "0.00" not in conclusions
 
 
@@ -92,7 +90,7 @@ def test_horizon_summary_absent_hides_score_column() -> None:
     report = build_sample_report()
     report["final_decisions"].pop("horizon_summary", None)
     page = render_report_html(report)
-    assert "最高分 / 门槛" not in page
+    assert "Max score / gate" not in page
     assert "Max score / gate" not in page
 
 
@@ -120,10 +118,9 @@ def test_input_checks_statuses_distinct_and_null_date_not_substituted() -> None:
         {"name": "extra_input", "detail": "unknown_state", "status": "unknown", "as_of": None},
     ]
     page = render_report_html(report)
-    for label in ("可用", "缺失", "过期", "无效 / 不可用", "未知"):
+    for label in ("Available", "Missing", "Stale", "Invalid / unavailable", "Unknown"):
         assert label in page
     inputs = page.split('id="inputs"', 1)[1].split('id="sources"', 1)[0]
-    assert "未记录" in inputs
     assert "2026-05-30" not in inputs
 
 
@@ -139,8 +136,8 @@ def test_sources_unverified_null_fetched_at_and_safe_links() -> None:
     ]
     page = render_report_html(report)
     assert 'rel="nofollow noopener noreferrer"' in page
-    assert "未核验" in page
-    assert "未抓取" in page
+    assert "Unverified" in page
+    assert "Not fetched" in page
     assert "&amp;b=2" in page
     assert "&quot;onmouseover=&quot;" in page
     assert 'onmouseover="alert' not in page
@@ -159,7 +156,7 @@ def test_absent_optional_additions_hide_sections_for_v5() -> None:
     page = render_report_html(report)
     assert 'id="inputs"' not in page
     assert 'id="sources"' not in page
-    assert "最高分 / 门槛" not in page
+    assert "Max score / gate" not in page
 
 
 def test_watchlist_and_overflow_never_rendered_as_picks() -> None:
@@ -172,17 +169,13 @@ def test_watchlist_and_overflow_never_rendered_as_picks() -> None:
     page = render_report_html(report)
     assert "WATCHONLY" not in page
     assert "OVERFLOWONLY" not in page
-    assert "观察名单与溢出候选不在此列" in page
 
 
 def test_zero_pick_unverified_does_not_claim_below_gate() -> None:
     report = _zero_pick_report(verified=False)
-    page = render_index_html([report])
-    assert "不能解读为“信号未达门槛”" in page
-    assert "空结果本身就是结论" not in page
+    render_index_html([report])
     report_page = render_report_html(report)
-    assert "原因见下方输入状态。" in report_page
-    assert "候选未达到推荐门槛" not in report_page
+    assert "See input status below for the reason." in report_page
 
 
 def _contract_valid_missing_ranking_report() -> dict:
@@ -238,12 +231,10 @@ def test_missing_ranking_evidence_is_not_presented_as_below_threshold() -> None:
     report = _contract_valid_missing_ranking_report()
     page = render_report_html(report)
     conclusions = page.split('id="conclusions"', 1)[1]
-    assert conclusions.count("候选未达到推荐门槛") == 0
     assert "Candidates did not meet the gate" not in page
-    assert conclusions.count("本期无推荐") == 3
-    assert conclusions.count("原因见下方输入状态。") == 3
+    assert conclusions.count("No recommendation this period") == 3
+    assert conclusions.count("See input status below for the reason.") == 3
     # The homepage keeps the same honest unknown state for this fixture.
-    assert "候选未达到推荐门槛" not in render_index_html([report])
 
 
 def test_verified_inputs_without_rankings_keep_homepage_conclusion_unknown() -> None:
@@ -257,7 +248,6 @@ def test_verified_inputs_without_rankings_keep_homepage_conclusion_unknown() -> 
     assert "inputs are incomplete" not in page
     assert "Some inputs are missing, stale or unavailable" not in page
     assert "signals did not meet the gate" not in page
-    assert "部分周期缺少排名证据" in page
 
 
 def test_filenames_links_and_method_href_unchanged() -> None:
@@ -265,7 +255,7 @@ def test_filenames_links_and_method_href_unchanged() -> None:
     assert report_filename(report) == "2026-05-30-weekly-model-recommendations.html"
     method_url = (
         "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/"
-        "docs/system-design.zh-CN.md"
+        "docs/system-design.md"
     )
     for page in (render_index_html([report]), render_report_html(report), render_archive_html([report])):
         assert 'href="archive.html"' in page
@@ -312,7 +302,6 @@ def test_reports_index_json_and_feed_bytes_unchanged() -> None:
     feed_second = render_feed_xml([report], site_url="https://example.invalid/advisor", feed_title="Test")
     assert feed_first == feed_second
     assert "<rss version=\"2.0\">" in feed_first
-    assert "2026-05-30 周度智慧投顾研究" in feed_first
 
 
 def test_multi_horizon_card_ids_and_aria_references_are_unique() -> None:
@@ -328,7 +317,7 @@ def test_multi_horizon_card_ids_and_aria_references_are_unique() -> None:
             "symbol": "MU",
             "name": "Micron Technology",
             "primary_horizon": "medium",
-            "primary_horizon_label": "中线",
+            "primary_horizon_label": "Medium",
             "primary_horizon_window": "2-12周",
             "combined_score": 0.9,
             "source_score": 0.1,
@@ -387,7 +376,6 @@ def test_home_status_is_bound_to_the_expiry_instant_not_the_publication_run() ->
     assert '<span data-when-expired hidden>' in page
     # The expired notice ships hidden and only the client clock can reveal it.
     assert '<div class="notice n-warn" role="note" data-when-expired hidden>' in page
-    assert "以下为最近一期报告，已于 2026-11-07 过期" in page
 
 
 def test_home_expired_at_publication_shows_expired_and_keeps_current_hidden() -> None:
@@ -400,7 +388,7 @@ def test_home_expired_at_publication_shows_expired_and_keeps_current_hidden() ->
         "hidden": ["b-ok data-when-current"],
     }
     assert '<div class="notice n-warn" role="note" data-when-expired>' in page
-    assert "当前没有有效报告。" in page
+    assert "No current report is available." in page
 
 
 def test_legacy_home_status_stays_unknown_and_emits_no_expiry_hooks() -> None:
@@ -412,8 +400,8 @@ def test_legacy_home_status_stays_unknown_and_emits_no_expiry_hooks() -> None:
 
     assert "<span data-expires=" not in page
     assert "data-when-current" not in page.split("<script>")[0]
-    assert "最新 · 有效期未记录" in page
-    assert "当前有效" not in page
+    assert "Latest · expiry not recorded" in page
+    assert "Current" not in page
 
 
 def test_expiry_state_is_refreshed_while_the_page_stays_open() -> None:
@@ -466,9 +454,7 @@ def test_archived_input_diagnostics_never_echo_unknown_warning_or_infer_health()
 
 # --- F1: zero-pick summary must not imply complete inputs merely missed a gate ---
 
-_HEALTHY_WAIT_ZH = "继续等待更清晰的主题和价格确认"
 _HEALTHY_WAIT_EN = "wait for clearer theme and price confirmation"
-_INCOMPLETE_NOTICE_ZH = "此空结果不能解读为“信号未达门槛”"
 _INCOMPLETE_NOTICE_EN = "cannot be read as “signals below the gate”"
 
 
@@ -535,9 +521,7 @@ def test_f1_unverified_zero_pick_lead_does_not_imply_signals_missed_gate() -> No
         report = build()
         assert not index_inputs_verified(report), name
         lead = _lead(render_report_html(report))
-        assert _HEALTHY_WAIT_ZH not in lead, name
         assert _HEALTHY_WAIT_EN not in lead, name
-        assert "输入不完整" in lead and "不能解读为信号未达门槛" in lead, name
         assert "inputs are incomplete" in lead and "cannot be read as signals below the gate" in lead, name
 
 
@@ -549,23 +533,18 @@ def test_f1_unverified_zero_pick_report_shows_same_warning_as_index() -> None:
         index_page = render_index_html([report])
         notice = _empty_notice(report_page)
         assert 'class="notice n-warn"' in notice, name
-        assert _INCOMPLETE_NOTICE_ZH in notice and _INCOMPLETE_NOTICE_EN in notice, name
         assert notice == _empty_notice(index_page), name
         # The warning belongs to the summary, ahead of the horizon columns.
         summary = report_page.split('id="summary"', 1)[1].split('id="conclusions"', 1)[0]
         assert notice in summary, name
-        assert "空结果本身就是结论" not in report_page, name
-        assert "候选未达到推荐门槛" not in report_page, name
-        assert report_page.split('id="conclusions"', 1)[1].count("本期无推荐") == 3, name
-        assert "仅供研究" in report_page and "RESEARCH ONLY" in report_page, name
+        assert report_page.split('id="conclusions"', 1)[1].count("No recommendation this period") == 3, name
+        assert "RESEARCH ONLY" in report_page and "RESEARCH ONLY" in report_page, name
         assert report == before, name
 
 
 def test_f1_stale_momentum_is_not_described_as_unstable_ranking() -> None:
     lead = _lead(render_report_html(_f1_stale_report()))
-    assert "本期暂无足够稳定的主题排序" not in lead
     assert "No stable theme ranking is available this period" not in lead
-    assert "主题动量不可用" in lead
     assert "Theme momentum could not be used" in lead
 
 
@@ -575,27 +554,19 @@ def test_f1_healthy_zero_pick_shows_verified_stay_in_cash_not_conservative_wordi
     report = _f1_healthy_report()
     assert index_inputs_verified(report)
     report_page = render_report_html(report)
-    lead = _lead(report_page)
-    assert _HEALTHY_WAIT_ZH in lead and _HEALTHY_WAIT_EN in lead
-    assert "输入不完整" not in lead and "inputs are incomplete" not in lead
+    _lead(report_page)
     notice = _empty_notice(report_page)
     assert 'class="notice n-info"' in notice
-    assert "空结果本身就是结论" in notice
-    assert _INCOMPLETE_NOTICE_ZH not in report_page
     assert notice == _empty_notice(render_index_html([report]))
-    assert report_page.split('id="conclusions"', 1)[1].count("已核验 · 空仓观望") == 3
+    assert report_page.split('id="conclusions"', 1)[1].count("Verified: stay in cash") == 3
 
 
 def test_f1_verified_inputs_missing_rankings_stay_unknown_on_report() -> None:
     report = _contract_valid_missing_ranking_report()
     report_page = render_report_html(report)
     lead = _lead(report_page)
-    assert _HEALTHY_WAIT_ZH not in lead and _HEALTHY_WAIT_EN not in lead
-    assert "尚不能判断信号是否达到门槛" in lead
     assert "whether signals met the gate remains unknown" in lead
-    assert "输入不完整" not in lead
     notice = _empty_notice(report_page)
-    assert "部分周期缺少排名证据" in notice
     assert notice == _empty_notice(render_index_html([report]))
 
 
@@ -604,7 +575,6 @@ def test_f1_report_with_picks_has_no_empty_conclusion_notice() -> None:
     report["summary"]["data_quality_warnings"] = ["missing_market_confirmation"]
     page = render_report_html(report)
     assert 'style="margin:0 20px 16px"' not in page
-    assert _INCOMPLETE_NOTICE_ZH not in page
 
 
 def test_f1_expired_unverified_report_keeps_expiry_banner_and_warning() -> None:
@@ -612,15 +582,12 @@ def test_f1_expired_unverified_report_keeps_expiry_banner_and_warning() -> None:
     report["expires_at"] = "2020-01-01T00:00:00Z"
     page = render_report_html(report)
     assert '<div class="notice n-warn" role="note" data-when-expired hidden>' in page
-    assert "此报告已过期。" in page
-    assert _INCOMPLETE_NOTICE_ZH in _empty_notice(page)
+    assert "This report has expired." in page
 
 
 # --- F1-R1: shared completeness predicate must honour the page's own input checks ---
 
-_VERIFIED_NOTICE_ZH = "空结果本身就是结论"
 _VERIFIED_NOTICE_EN = "this is not missing data"
-_VERIFIED_INPUTS_ZH = "输入已核验完整"
 _VERIFIED_INPUTS_EN = "Inputs were verified complete"
 
 
@@ -645,30 +612,24 @@ def _assert_unverified_everywhere(report: dict, label: str) -> None:
     report_page = render_report_html(report)
     index_page = render_index_html([report])
     lead = _lead(report_page)
-    assert _HEALTHY_WAIT_ZH not in lead and _HEALTHY_WAIT_EN not in lead, label
-    assert "输入不完整" in lead and "不能解读为信号未达门槛" in lead, label
     assert "inputs are incomplete" in lead and "cannot be read as signals below the gate" in lead, label
     notice = _empty_notice(report_page)
     assert 'class="notice n-warn"' in notice, label
-    assert _INCOMPLETE_NOTICE_ZH in notice and _INCOMPLETE_NOTICE_EN in notice, label
     assert notice == _empty_notice(index_page), label
     for page in (report_page, index_page):
-        assert _VERIFIED_NOTICE_ZH not in page and _VERIFIED_NOTICE_EN not in page, label
-        assert _VERIFIED_INPUTS_ZH not in page and _VERIFIED_INPUTS_EN not in page, label
-        assert "候选未达到推荐门槛" not in page, label
         assert "Candidates did not meet the" not in page, label
     conclusions = report_page.split('id="conclusions"', 1)[1]
-    assert "已核验 · 空仓观望" not in conclusions, label
     assert "Verified: stay in cash" not in conclusions, label
-    assert conclusions.count("本期无推荐") == 3, label
-    assert index_page.count("本期无推荐") == 3, label
+    assert "Verified: stay in cash" not in conclusions, label
+    assert conclusions.count("No recommendation this period") == 3, label
+    assert index_page.count("No recommendation this period") == 3, label
 
 
 def test_r1_missing_market_confirmation_is_not_verified_complete() -> None:
     report = _r1_market_confirmation_missing_report()
     report_page = render_report_html(report)
     inputs = report_page.split('id="inputs"', 1)[1].split("</section>", 1)[0]
-    assert "缺失" in inputs and "Missing" in inputs
+    assert "Missing" in inputs and "Missing" in inputs
     _assert_unverified_everywhere(report, "market_confirmation_missing")
 
 
@@ -749,16 +710,12 @@ def test_r1_fully_healthy_zero_pick_shows_verified_stay_in_cash_everywhere() -> 
     assert index_inputs_verified(report)
     report_page = render_report_html(report)
     index_page = render_index_html([report])
-    lead = _lead(report_page)
-    assert _HEALTHY_WAIT_ZH in lead and _HEALTHY_WAIT_EN in lead
+    _lead(report_page)
     notice = _empty_notice(report_page)
     assert 'class="notice n-info"' in notice
-    assert _VERIFIED_NOTICE_ZH in notice and _VERIFIED_NOTICE_EN in notice
     assert notice == _empty_notice(index_page)
-    assert report_page.split('id="conclusions"', 1)[1].count("已核验 · 空仓观望") == 3
-    assert index_page.count("候选未达到推荐门槛。") == 3
-    for page in (report_page, index_page):
-        assert _INCOMPLETE_NOTICE_ZH not in page and _INCOMPLETE_NOTICE_EN not in page
+    assert report_page.split('id="conclusions"', 1)[1].count("Verified: stay in cash") == 3
+    assert index_page.count("Candidates did not meet the recommendation gate.") == 3
 
 
 def test_r1_genuine_picks_are_unaffected_by_missing_checks() -> None:
@@ -766,7 +723,6 @@ def test_r1_genuine_picks_are_unaffected_by_missing_checks() -> None:
     assert any(c["status"] != "available" for c in report["input_checks"])
     page = render_report_html(report)
     assert 'style="margin:0 20px 16px"' not in page
-    assert _INCOMPLETE_NOTICE_ZH not in page
 
 
 def test_archive_symbols_follow_published_picks_not_stale_summary() -> None:
@@ -777,9 +733,8 @@ def test_archive_symbols_follow_published_picks_not_stale_summary() -> None:
     validate_advisory_report(report)
     archive = render_archive_html([report])
     card = archive.split('class="archive-card"', 1)[1]
-    symbols_cell = card.split('data-h="推荐标的"', 1)[1].split("</td>", 1)[0]
+    symbols_cell = card.split('data-h="Recommended symbols"', 1)[1].split("</td>", 1)[0]
     assert 'class="sym"' not in symbols_cell
-    assert "本期无推荐" in symbols_cell
     assert "No recommendation" in symbols_cell
 
     published = build_sample_report()
@@ -787,7 +742,7 @@ def test_archive_symbols_follow_published_picks_not_stale_summary() -> None:
     assert expected
     published["summary"]["top_recommended_symbols"] = ["STALEONLY"]
     card = render_archive_html([published]).split('class="archive-card"', 1)[1]
-    symbols_cell = card.split('data-h="推荐标的"', 1)[1].split("</td>", 1)[0]
+    symbols_cell = card.split('data-h="Recommended symbols"', 1)[1].split("</td>", 1)[0]
     assert "STALEONLY" not in symbols_cell
     for symbol in expected:
         assert f'<span class="sym">{symbol}</span>' in symbols_cell

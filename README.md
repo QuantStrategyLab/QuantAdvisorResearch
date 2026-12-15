@@ -2,8 +2,6 @@
 
 Research publishing system that turns public web and RSS evidence into traceable advisory reports.
 
-English | [简体中文](README.zh-CN.md)
-
 ## Status
 
 Experimental. Use at your own risk. This project is not financial advice and
@@ -12,12 +10,11 @@ trading instructions.
 
 ## What this is
 
-QuantAdvisorResearch builds and publishes research-oriented advisory content
-from public web and RSS evidence. It is the deterministic composition layer of
-the advisory research system: it combines upstream evidence into advisory
-reports, market-confirmation and recommendation-review artifacts, and a static
-site, keeping each output traceable to its source. It is aimed at researchers
-and reviewers who need the published reasoning, not at live trading.
+QuantAdvisorResearch is a reading-only research desk, like a markets section. Each week it
+publishes a sector-ETF momentum screen and a multi-indicator stock watchlist (events, theme momentum, quant base, price confirmation) as a static
+site and RSS feed, plus a monthly follow-up review. It is deterministic, uses free public
+price data and makes no LLM calls. It is isolated from the trading systems and is meant to
+be read, not to drive trades. See [`docs/research-sections.md`](docs/research-sections.md).
 
 ## What this is not
 
@@ -47,12 +44,12 @@ qar-publish-advisory-site --help
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | No | none | Bot token used to send advisory notifications. |
-| `TELEGRAM_CHAT_ID` | No | none | Chat that receives advisory notifications. |
-| `NOTIFY_LANG` | No | `zh` | Language used for notifications. |
+| `MARKET_DATA_PROXY_URLS` | No | none | Repository variable: optional public proxies for free price fetches. |
+| `MARKET_DATA_PROXY_POOL_URL` | No | none | Repository variable: optional text URL listing proxies. |
 
-Report and notification contracts live in [`docs/advisory-contract.md`](docs/advisory-contract.md)
-and [`docs/notification-format.md`](docs/notification-format.md).
+There is no push notification channel. Read the published site or RSS feed.
+Report contracts live in [`docs/advisory-contract.md`](docs/advisory-contract.md) and the
+design in [`docs/system-design.md`](docs/system-design.md).
 
 ## Repository layout
 

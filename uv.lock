@@ -74,5 +74,5 @@ test = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", marker = "extra == 'test'", specifier = ">=8" }]
+requires-dist = [{ name = "pytest", marker = "extra == 'test'", specifier = "==9.1.1" }]
 provides-extras = ["test"]

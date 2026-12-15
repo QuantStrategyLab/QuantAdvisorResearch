@@ -361,6 +361,58 @@ def compute_market_regime(
     }
 
 
+def _build_entry(
+    spec: SectorETFSpec,
+    bars: list[PriceBar],
+    spy_bars: list[PriceBar],
+    *,
+    lookback_days: int,
+    min_observations: int,
+    residual_min_observations: int,
+) -> dict[str, Any]:
+    partial_val, lookback_used, full_lookback = compute_tsmom_12m(
+        bars,
+        lookback_days=lookback_days,
+        min_observations=min_observations,
+    )
+    # Never rank on less than the full lookback: a shorter window is not a 12-month return.
+    tsmom_val = partial_val if full_lookback else None
+    resid = compute_residual_momentum(
+        bars,
+        spy_bars,
+        lookback_days=lookback_days,
+        min_observations=residual_min_observations,
+    )
+    resid_full = resid["observations"] >= lookback_days
+    if not bars:
+        rank_status = "no_data"
+    elif full_lookback:
+        rank_status = "ranked"
+    else:
+        rank_status = "insufficient_history"
+    return {
+        "ticker": spec.ticker,
+        "name": spec.name,
+        "sector_en": spec.sector_en,
+        "sector_zh": spec.sector_zh,
+        "exchange": spec.exchange,
+        "observations": len(bars),
+        "lookback_used": lookback_used,
+        "full_lookback": full_lookback,
+        "rank_status": rank_status,
+        "partial_return_unranked": None if full_lookback else partial_val,
+        "tsmom_12m": tsmom_val,
+        "positive_trend": bool(tsmom_val is not None and tsmom_val > 0.0),
+        "tsmom_rank": None,
+        "residual_momentum_score": resid["score"] if resid_full else None,
+        "residual_momentum_rank": None,
+        "residual_cumulative_return": resid["cumulative_residual_return"] if resid_full else None,
+        "beta_spy": resid["beta_spy"] if resid_full else None,
+        "residual_vol_annualized": resid["residual_vol_annualized"] if resid_full else None,
+        "residual_observations": resid["observations"],
+    }
+
+
 def evaluate_sector_momentum(
     sector_bars_by_symbol: dict[str, list[PriceBar]],
     spy_bars: list[PriceBar],
@@ -390,41 +442,17 @@ def evaluate_sector_momentum(
         as_of=as_of,
     )
 
-    entries: list[dict[str, Any]] = []
-    for spec in universe:
-        bars = cleaned_sectors[spec.ticker]
-        tsmom_val, lookback_used, full_lookback = compute_tsmom_12m(
-            bars,
-            lookback_days=lookback_days,
-            min_observations=min_observations,
-        )
-        resid = compute_residual_momentum(
-            bars,
+    entries = [
+        _build_entry(
+            spec,
+            cleaned_sectors[spec.ticker],
             cleaned_spy,
             lookback_days=lookback_days,
-            min_observations=residual_min_observations,
+            min_observations=min_observations,
+            residual_min_observations=residual_min_observations,
         )
-        entries.append(
-            {
-                "ticker": spec.ticker,
-                "name": spec.name,
-                "sector_en": spec.sector_en,
-                "sector_zh": spec.sector_zh,
-                "exchange": spec.exchange,
-                "observations": len(bars),
-                "lookback_used": lookback_used,
-                "full_lookback": full_lookback,
-                "tsmom_12m": tsmom_val,
-                "positive_trend": bool(tsmom_val is not None and tsmom_val > 0.0),
-                "tsmom_rank": None,
-                "residual_momentum_score": resid["score"],
-                "residual_momentum_rank": None,
-                "residual_cumulative_return": resid["cumulative_residual_return"],
-                "beta_spy": resid["beta_spy"],
-                "residual_vol_annualized": resid["residual_vol_annualized"],
-                "residual_observations": resid["observations"],
-            }
-        )
+        for spec in universe
+    ]
 
     # Rank shadow Residual Momentum across all ETFs with a valid score.
     resid_ranked = sorted(
@@ -468,6 +496,9 @@ def evaluate_sector_momentum(
         "market_regime": market_regime,
         "positive_trend_count": len(positive_tsmom),
         "eligible_universe_count": sum(1 for item in entries if item["tsmom_12m"] is not None),
+        "insufficient_history_tickers": [
+            item["ticker"] for item in entries if item["rank_status"] == "insufficient_history"
+        ],
         "universe_size": len(entries),
         "top_candidates": top_candidates,
         "shadow_top_candidates": shadow_top,

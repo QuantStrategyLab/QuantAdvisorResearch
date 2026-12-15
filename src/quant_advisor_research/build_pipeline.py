@@ -25,8 +25,6 @@ from .market_confirmation import (
     PriceBar,
     build_market_confirmation_rows,
     collect_symbols,
-    fetch_bars_with_cache,
-    load_cached_bars,
     load_proxy_urls,
     load_theme_momentum,
     write_market_confirmation_csv,
@@ -40,6 +38,17 @@ from .publisher import (
     unique_report_paths_by_content,
 )
 from .recommendation_review import build_recommendation_review, render_recommendation_review_markdown
+from .r1000_snapshot import load_snapshot
+from .research_sections import (
+    MIN_ETF_SYMBOLS_WITH_DATA,
+    MIN_STOCK_SYMBOLS_WITH_DATA,
+    InsufficientMarketDataError,
+    load_bars_with_provenance,
+    require_enough_data,
+)
+from .stock_events import EventLedger, collect_events
+from .stock_llm import settings_from_env
+from .stock_section import build_stock_section, choose_pool
 from .sector_momentum import (
     US_SECTOR_ETF_TICKERS,
     build_top3_candidates_export,
@@ -48,7 +57,7 @@ from .sector_momentum import (
 
 
 DEFAULT_SITE_URL = "https://quantstrategylab.github.io/QuantAdvisorResearch"
-DEFAULT_FEED_TITLE = "智慧投顾研究系统"
+DEFAULT_FEED_TITLE = "Quant Advisor Research"
 REPORT_JSON_PATTERN = re.compile(r"advisory_report_\d{4}-\d{2}-\d{2}\.json")
 
 
@@ -242,34 +251,87 @@ def load_sector_momentum_artifact(
     if normalized_benchmark != "SPY":
         raise ValueError(f"sector_momentum requires benchmark='SPY', got {benchmark!r}")
 
-    resolved_proxies = proxy_urls or []
-    bars_by_symbol: dict[str, list[PriceBar]] = {}
+    sector_momentum, _stock, _provenance = load_research_inputs(
+        as_of=as_of,
+        proxy_urls=proxy_urls,
+        use_network=use_network,
+        cache_dir=cache_dir,
+        cache_max_age_days=cache_max_age_days,
+        include_stocks=False,
+        enforce_minimum=False,
+    )
+    return sector_momentum
 
-    def _load_bars(symbol: str) -> list[PriceBar]:
-        if use_network:
-            try:
-                bars, _source, _warning = fetch_bars_with_cache(
-                    symbol,
-                    as_of=as_of,
-                    proxy_urls=resolved_proxies,
-                    cache_dir=cache_dir,
-                    cache_max_age_days=cache_max_age_days,
-                )
-                return bars
-            except Exception as exc:  # noqa: BLE001 - degrade gracefully when a single ticker fetch fails.
-                print(f"sector_momentum_notice: symbol_fetch_unavailable symbol={symbol} reason={type(exc).__name__}")
-                return []
-        return load_cached_bars(
+
+def _build_stocks(
+    load, spy_bars: list[PriceBar], *, as_of: dt.date, use_network: bool, cache_dir: str | Path | None
+) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Pool, prices, events and scoring for the stock section (reading-only)."""
+
+    snapshot_rows, snapshot_reason = load_snapshot(os.environ.get("QAR_R1000_SNAPSHOT"), as_of=as_of)
+    pool, pool_source = choose_pool(snapshot_rows)
+    bars: dict[str, list[PriceBar]] = {}
+    records: list[dict[str, object]] = []
+    for spec in pool:
+        bars[spec.ticker], record = load(spec.ticker)
+        records.append(record)
+    now = dt.datetime.now(dt.UTC)
+    ledger_path = Path(cache_dir) / "stock-events-ledger.json" if cache_dir else None
+    ledger = EventLedger(ledger_path, now=now)
+    statuses = collect_events(as_of=as_of, pool=pool, ledger=ledger) if use_network else []
+    ledger.save()
+    section = build_stock_section(
+        as_of=as_of, generated_at=now.replace(microsecond=0).isoformat().replace("+00:00", "Z"), pool=pool,
+        pool_source=pool_source, bars=bars, spy_bars=spy_bars, events=ledger.recent(as_of), feed_statuses=statuses,
+        snapshot_rows=snapshot_rows, snapshot_reason=snapshot_reason, llm=settings_from_env(),
+    )
+    return section, records
+
+
+def load_research_inputs(
+    *,
+    as_of: dt.date,
+    proxy_urls: list[str] | None,
+    use_network: bool,
+    cache_dir: str | Path | None,
+    cache_max_age_days: int,
+    include_stocks: bool = True,
+    enforce_minimum: bool = True,
+) -> tuple[dict[str, object], dict[str, object] | None, list[dict[str, object]]]:
+    """Load ETF (and optionally stock) bars, keeping per-symbol source and degradation records."""
+
+    def _load(symbol: str) -> tuple[list[PriceBar], dict[str, object]]:
+        return load_bars_with_provenance(
             symbol,
             as_of=as_of,
+            use_network=use_network,
+            proxy_urls=proxy_urls or [],
             cache_dir=cache_dir,
-            max_age_days=cache_max_age_days,
+            cache_max_age_days=cache_max_age_days,
         )
 
-    spy_bars = _load_bars(normalized_benchmark)
+    spy_bars, spy_record = _load("SPY")
+    provenance = [spy_record]
+    etf_bars: dict[str, list[PriceBar]] = {}
+    etf_records = []
     for ticker in US_SECTOR_ETF_TICKERS:
-        bars_by_symbol[ticker] = _load_bars(ticker)
-    return evaluate_sector_momentum(bars_by_symbol, spy_bars, as_of=as_of, benchmark=normalized_benchmark)
+        etf_bars[ticker], record = _load(ticker)
+        etf_records.append(record)
+    provenance += etf_records
+    stock_screen = None
+    if include_stocks:
+        stock_screen, stock_records = _build_stocks(
+            _load, spy_bars, as_of=as_of, use_network=use_network, cache_dir=cache_dir
+        )
+        provenance += stock_records
+    if enforce_minimum:
+        if not spy_bars:
+            raise InsufficientMarketDataError("benchmark SPY has no price data")
+        require_enough_data(etf_records, minimum=MIN_ETF_SYMBOLS_WITH_DATA, label="sector ETFs")
+        if include_stocks:
+            require_enough_data(stock_records, minimum=MIN_STOCK_SYMBOLS_WITH_DATA, label="stocks")
+    sector_momentum = evaluate_sector_momentum(etf_bars, spy_bars, as_of=as_of, benchmark="SPY")
+    return sector_momentum, stock_screen, provenance
 
 
 def build_top3_candidates_for_report(
@@ -332,6 +394,18 @@ def build_top3_candidates_for_report(
     }
 
 
+def _load_locked_report(report_json: Path, as_of: dt.date) -> dict[str, object] | None:
+    if not report_json.exists():
+        return None
+    try:
+        existing = json.loads(report_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if isinstance(existing, dict) and str(existing.get("as_of", "")) == as_of.isoformat():
+        return existing
+    return None
+
+
 def build_advisory_artifacts(
     *,
     as_of: dt.date,
@@ -381,10 +455,15 @@ def build_advisory_artifacts(
         proxy_pool_url=market_proxy_pool_url,
     )
     sector_momentum: dict[str, object] | None = None
-    if is_standalone:
-        sector_momentum = load_sector_momentum_artifact(
+    stock_screen: dict[str, object] | None = None
+    data_provenance: list[dict[str, object]] | None = None
+    report_json = output / f"advisory_report_{as_of.isoformat()}.json"
+    existing_locked_report = None if overwrite_existing else _load_locked_report(report_json, as_of)
+    if is_standalone and existing_locked_report is None:
+        if market_benchmark.strip().upper() != "SPY":
+            raise ValueError(f"sector_momentum requires benchmark='SPY', got {market_benchmark!r}")
+        sector_momentum, stock_screen, data_provenance = load_research_inputs(
             as_of=as_of,
-            benchmark=market_benchmark,
             proxy_urls=proxy_urls,
             use_network=market_use_network,
             cache_dir=market_cache_dir,
@@ -411,20 +490,13 @@ def build_advisory_artifacts(
             cache_max_age_days=market_cache_max_age_days,
         )
 
-    report_json = output / f"advisory_report_{as_of.isoformat()}.json"
     report_md = output / f"advisory_report_{as_of.isoformat()}.md"
     report_manifest = Path(f"{report_json}.manifest.json")
 
-    locked_existing = False
-    if not overwrite_existing and report_json.exists():
-        try:
-            existing_report = json.loads(report_json.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            existing_report = None
-        if isinstance(existing_report, dict) and str(existing_report.get("as_of", "")) == as_of.isoformat():
-            report = existing_report
-            locked_existing = True
-            print(f"advisory_report_locked: preserving existing report for as_of={as_of.isoformat()}")
+    locked_existing = existing_locked_report is not None
+    if existing_locked_report is not None:
+        report = existing_locked_report
+        print(f"advisory_report_locked: preserving existing report for as_of={as_of.isoformat()}")
 
     if not locked_existing:
         report = build_advisory_report(
@@ -436,6 +508,8 @@ def build_advisory_artifacts(
             theme_momentum_path=resolved_theme_momentum,
             market_confirmation_path=market_path,
             sector_momentum=sector_momentum,
+            stock_screen=stock_screen,
+            data_provenance=data_provenance,
             max_candidates=max_candidates,
         )
         write_json(report_json, report)

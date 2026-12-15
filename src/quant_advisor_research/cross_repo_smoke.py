@@ -37,7 +37,7 @@ def assert_site_shape(site_dir: Path, report_json: Path) -> None:
     if not report_pages:
         raise RuntimeError("site_missing_report_html")
     report_html = report_pages[0].read_text(encoding="utf-8")
-    for label in ("长线", "中线", "短线"):
+    for label in ("Long", "Medium", "Short"):
         if label not in index_html or label not in report_html:
             raise RuntimeError(f"site_missing_horizon_label:{label}")
 

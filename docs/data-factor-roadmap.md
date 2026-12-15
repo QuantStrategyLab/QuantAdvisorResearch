@@ -1,7 +1,5 @@
 # Data Source and Factor Roadmap
 
-[English](data-factor-roadmap.md) | [简体中文](data-factor-roadmap.zh-CN.md)
-
 ## Current Direction
 
 `QuantAdvisorResearch` should remain the Intelligent Advisory Research System
@@ -59,7 +57,7 @@ must not directly generate orders, target weights, or account actions.
 Owns final non-personalized intelligent-advisory research output:
 
 - inputs: event CSV, watchlist CSV, saved AI shadow JSON, optional theme momentum, optional market confirmation CSV;
-- outputs: JSON, Markdown, HTML, RSS, and optional Telegram summary;
+- outputs: JSON, Markdown, HTML and RSS (no push notifications);
 - contract blocks orders, target weights, target share quantities, broker routing,
   account information, and suitability claims.
 
@@ -115,12 +113,11 @@ All eight items have zero company-source and long-AI contributions: existing the
 momentum and market-confirmation rules produce the results. All 11 source events
 remain unaccepted as company evidence, and `ai_signal_provenance_untrusted` remains.
 
-Pages and Telegram were not updated by this artifact-only acceptance run. The
+Pages was not updated by this artifact-only acceptance run. The
 existing frontend republisher only re-renders the already public archive and
 cannot import this weekly artifact. The October 2 theme is stale for the October 10
 report, despite its later declared expiry. Zero final picks remain valid when
-evidence is insufficient. See [the recovery evidence](system-design.md#input-publication-recovery-2026-10-06)
-for hashes, actual source commits, and the existing `ai_signal_score` alias semantics.
+evidence is insufficient.
 
 ## Reading empty published reports
 

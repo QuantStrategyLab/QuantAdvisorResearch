@@ -23,7 +23,7 @@ from quant_advisor_research.publisher import (
 
 
 DEFAULT_SITE_URL = "https://quantstrategylab.github.io/QuantAdvisorResearch"
-DEFAULT_FEED_TITLE = "智慧投顾研究系统"
+DEFAULT_FEED_TITLE = "Quant Advisor Research"
 MAX_INDEX_BYTES = 2 * 1024 * 1024
 MAX_REPORT_BYTES = 8 * 1024 * 1024
 MAX_TOTAL_REPORT_BYTES = 64 * 1024 * 1024

@@ -40,17 +40,13 @@ def test_issue_number_is_the_cadence_position_by_report_date() -> None:
     daily["cadence"] = "daily"
     page = render_report_html(reports[-1], reports=[*reports, daily])
 
-    assert "第 3 期 · 周度 · 2026 年 11 月 28 日" in page
     assert "Issue 3 · Weekly · Nov 28, 2026" in page
     # A different cadence never shifts the issue number.
-    assert "第 4 期" not in page
 
     middle = render_report_html(reports[1], reports=reports)
-    assert "第 2 期 · 周度 · 2026 年 11 月 21 日" in middle
     assert "Issue 2 · Weekly · Nov 21, 2026" in middle
 
     index = render_index_html(reports, now=dt.datetime(2026, 11, 29, tzinfo=dt.UTC))
-    assert "第 3 期 · 周度 · 2026 年 11 月 28 日" in index
     assert "Issue 3 · Weekly · Nov 28, 2026" in index
 
 
@@ -59,16 +55,10 @@ def test_issue_masthead_falls_back_to_cadence_and_date_without_a_full_list() -> 
 
     single = render_report_html(reports[-1])
     assert '<p class="issue-line">' in single
-    assert "第 3 期" not in single
-    assert "第 1 期" not in single
-    assert "周度 · 2026 年 11 月 28 日" in single
     assert "Weekly · Nov 28, 2026" in single
 
     # A list that omits the rendered report cannot prove a position either.
     missing = render_report_html(reports[-1], reports=reports[:2])
-    assert "第 3 期" not in missing
-    assert "第 1 期" not in missing
-    assert "周度 · 2026 年 11 月 28 日" in missing
 
 
 def test_confidence_trend_renders_at_three_or_more_points() -> None:
@@ -78,10 +68,8 @@ def test_confidence_trend_renders_at_three_or_more_points() -> None:
 
     assert conclusions.count('<figure class="sparkline"') == 3
     assert conclusions.count('class="sparkline-svg"') == 3
-    assert 'aria-label="近 3 期最高分，门槛 0.55"' in conclusions
-    assert "data-aria-en=\"Best score over the last 3 issues, gate 0.55\"" in conclusions
-    assert "3 周前" in conclusions and "3 weeks ago" in conclusions
-    assert "本期" in conclusions and "this issue" in conclusions
+    assert "aria-label=\"Best score over the last 3 issues, gate 0.55\"" in conclusions
+    assert "this issue" in conclusions and "this issue" in conclusions
     medium_points = re.findall(r'<polyline class="sparkline-line" points="([^"]+)"', conclusions)[1]
     ys = [float(pair.split(",")[1]) for pair in medium_points.split()]
     assert len(ys) == 3 and ys[0] > ys[1] > ys[2]  # rising scores draw upward

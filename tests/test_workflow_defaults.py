@@ -7,6 +7,7 @@ import re
 import pytest
 
 from quant_advisor_research.build_pipeline import build_advisory_artifacts, build_arg_parser
+from quant_advisor_research.research_sections import InsufficientMarketDataError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,18 +103,14 @@ def test_build_cli_accepts_standalone_mode_with_zero_external_inputs(tmp_path: P
 
 
 def test_build_pipeline_runs_standalone_without_external_inputs(tmp_path: Path) -> None:
-    result = build_advisory_artifacts(
-        as_of=dt.date(2026, 5, 31),
-        cadence="weekly",
-        output_dir=tmp_path / "output",
-        market_use_network=False,
-        market_cache_dir=None,
-    )
-
-    assert result.report_json.is_file()
-    assert result.top3_candidates_json is not None and result.top3_candidates_json.is_file()
-    assert result.top3_candidates_latest_json is not None and result.top3_candidates_latest_json.is_file()
-    assert result.market_confirmation is not None
+    with pytest.raises(InsufficientMarketDataError):
+        build_advisory_artifacts(
+            as_of=dt.date(2026, 5, 31),
+            cadence="weekly",
+            output_dir=tmp_path / "output",
+            market_use_network=False,
+            market_cache_dir=None,
+        )
 
 
 def test_workflow_default_as_of_uses_only_closed_period_helpers() -> None:
