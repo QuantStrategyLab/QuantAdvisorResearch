@@ -173,7 +173,7 @@ def test_watchlist_and_overflow_never_rendered_as_picks() -> None:
 
 def test_zero_pick_unverified_does_not_claim_below_gate() -> None:
     report = _zero_pick_report(verified=False)
-    page = render_index_html([report])
+    render_index_html([report])
     report_page = render_report_html(report)
     assert "See input status below for the reason." in report_page
 
@@ -554,7 +554,7 @@ def test_f1_healthy_zero_pick_shows_verified_stay_in_cash_not_conservative_wordi
     report = _f1_healthy_report()
     assert index_inputs_verified(report)
     report_page = render_report_html(report)
-    lead = _lead(report_page)
+    _lead(report_page)
     notice = _empty_notice(report_page)
     assert 'class="notice n-info"' in notice
     assert notice == _empty_notice(render_index_html([report]))
@@ -710,7 +710,7 @@ def test_r1_fully_healthy_zero_pick_shows_verified_stay_in_cash_everywhere() -> 
     assert index_inputs_verified(report)
     report_page = render_report_html(report)
     index_page = render_index_html([report])
-    lead = _lead(report_page)
+    _lead(report_page)
     notice = _empty_notice(report_page)
     assert 'class="notice n-info"' in notice
     assert notice == _empty_notice(index_page)

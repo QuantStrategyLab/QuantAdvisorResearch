@@ -38,15 +38,17 @@ from .publisher import (
     unique_report_paths_by_content,
 )
 from .recommendation_review import build_recommendation_review, render_recommendation_review_markdown
+from .r1000_snapshot import load_snapshot
 from .research_sections import (
     MIN_ETF_SYMBOLS_WITH_DATA,
     MIN_STOCK_SYMBOLS_WITH_DATA,
-    STOCK_TICKERS,
     InsufficientMarketDataError,
-    evaluate_stock_screen,
     load_bars_with_provenance,
     require_enough_data,
 )
+from .stock_events import EventLedger, collect_events
+from .stock_llm import settings_from_env
+from .stock_section import build_stock_section, choose_pool
 from .sector_momentum import (
     US_SECTOR_ETF_TICKERS,
     build_top3_candidates_export,
@@ -261,6 +263,31 @@ def load_sector_momentum_artifact(
     return sector_momentum
 
 
+def _build_stocks(
+    load, spy_bars: list[PriceBar], *, as_of: dt.date, use_network: bool, cache_dir: str | Path | None
+) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Pool, prices, events and scoring for the stock section (reading-only)."""
+
+    snapshot_rows, snapshot_reason = load_snapshot(os.environ.get("QAR_R1000_SNAPSHOT"), as_of=as_of)
+    pool, pool_source = choose_pool(snapshot_rows)
+    bars: dict[str, list[PriceBar]] = {}
+    records: list[dict[str, object]] = []
+    for spec in pool:
+        bars[spec.ticker], record = load(spec.ticker)
+        records.append(record)
+    now = dt.datetime.now(dt.UTC)
+    ledger_path = Path(cache_dir) / "stock-events-ledger.json" if cache_dir else None
+    ledger = EventLedger(ledger_path, now=now)
+    statuses = collect_events(as_of=as_of, pool=pool, ledger=ledger) if use_network else []
+    ledger.save()
+    section = build_stock_section(
+        as_of=as_of, generated_at=now.replace(microsecond=0).isoformat().replace("+00:00", "Z"), pool=pool,
+        pool_source=pool_source, bars=bars, spy_bars=spy_bars, events=ledger.recent(as_of), feed_statuses=statuses,
+        snapshot_rows=snapshot_rows, snapshot_reason=snapshot_reason, llm=settings_from_env(),
+    )
+    return section, records
+
+
 def load_research_inputs(
     *,
     as_of: dt.date,
@@ -291,21 +318,19 @@ def load_research_inputs(
         etf_bars[ticker], record = _load(ticker)
         etf_records.append(record)
     provenance += etf_records
-    stock_bars: dict[str, list[PriceBar]] = {}
-    stock_records = []
+    stock_screen = None
     if include_stocks:
-        for ticker in STOCK_TICKERS:
-            stock_bars[ticker], record = _load(ticker)
-            stock_records.append(record)
+        stock_screen, stock_records = _build_stocks(
+            _load, spy_bars, as_of=as_of, use_network=use_network, cache_dir=cache_dir
+        )
         provenance += stock_records
     if enforce_minimum:
         if not spy_bars:
             raise InsufficientMarketDataError("benchmark SPY has no price data")
         require_enough_data(etf_records, minimum=MIN_ETF_SYMBOLS_WITH_DATA, label="sector ETFs")
         if include_stocks:
-            require_enough_data(stock_records, minimum=MIN_STOCK_SYMBOLS_WITH_DATA, label="large-cap stocks")
+            require_enough_data(stock_records, minimum=MIN_STOCK_SYMBOLS_WITH_DATA, label="stocks")
     sector_momentum = evaluate_sector_momentum(etf_bars, spy_bars, as_of=as_of, benchmark="SPY")
-    stock_screen = evaluate_stock_screen(stock_bars, spy_bars, as_of=as_of) if include_stocks else None
     return sector_momentum, stock_screen, provenance
 
 

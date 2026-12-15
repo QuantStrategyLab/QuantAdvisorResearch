@@ -15,7 +15,8 @@ from quant_advisor_research.build_pipeline import build_advisory_artifacts
 from quant_advisor_research.contracts import validate_advisory_report
 from quant_advisor_research.market_confirmation import PriceBar, fetch_yahoo_bars, write_cached_bars
 from quant_advisor_research.recommendation_reason import format_empty_recommendation_reason
-from quant_advisor_research.research_sections import STOCK_TICKERS, InsufficientMarketDataError
+from quant_advisor_research.research_sections import InsufficientMarketDataError
+from quant_advisor_research.stock_config import STOCK_TICKERS
 from quant_advisor_research.recommendation_review import (
     build_recommendation_review,
     render_recommendation_review_markdown,
@@ -281,8 +282,8 @@ def test_standalone_build_pipeline_with_cached_sector_etfs_emits_top3_and_site(t
     assert "tsmom_12m" in md_text
     assert "residual_momentum_12m" in md_text
     assert "Research only, not investment advice, not a trading instruction" in md_text
-    assert "Large-cap stock momentum screen" in md_text
-    assert report["research_sections"]["stock_section"]["watchlist"]
+    assert "Stock watchlist observations" in md_text
+    assert report["research_sections"]["stock_section"]["execution_allowed"] is False
 
     assert result.top3_candidates_json is not None and result.top3_candidates_json.is_file()
     assert result.top3_candidates_latest_json is not None and result.top3_candidates_latest_json.is_file()

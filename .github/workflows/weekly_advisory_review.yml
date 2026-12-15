@@ -67,6 +67,7 @@ jobs:
           MARKET_CONFIRMATION_PATH: ${{ github.event.inputs.market_confirmation_path || '' }}
           MARKET_DATA_PROXY_URLS: ${{ github.event.inputs.market_data_proxy_urls || vars.MARKET_DATA_PROXY_URLS || '' }}
           MARKET_DATA_PROXY_POOL_URL: ${{ github.event.inputs.market_data_proxy_pool_url || vars.MARKET_DATA_PROXY_POOL_URL || '' }}
+          QAR_R1000_SNAPSHOT: ${{ vars.QAR_R1000_SNAPSHOT || '' }}
         run: |
           set -euo pipefail
           if [ -n "${INPUT_AS_OF}" ]; then

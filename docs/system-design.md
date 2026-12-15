@@ -12,10 +12,11 @@ Every standalone report has two research sections, defined in
 
 1. Sector ETF momentum screen: 11 US sector ETFs, 12-month time-series momentum (TSMOM)
    with a residual-momentum shadow comparison and a SPY regime read.
-2. Large-cap stock momentum screen: a fixed, documented list of 30 large caps, ranked
-   by the same 12-month TSMOM.
+2. Stock watchlist observations: a multi-indicator module (events and news, theme momentum,
+   Russell 1000 style quant base, price confirmation) over a curated pool. See
+   [stock-module.md](stock-module.md).
 
-Both are research views. Wording is "screen watchlist" and "observations", never a buy list.
+Both are research views. Cards carry cited reasons, risks, horizon and as-of time. Wording is "screen watchlist" and "observations", never a buy list.
 Each page and the RSS items carry the line: "Research only, not investment advice, not a
 trading instruction".
 
@@ -38,7 +39,7 @@ Yahoo chart (public, free) -> price cache (.cache/market-data) -> deterministic 
 ## Failure policy
 
 Scheduled workflows fail loudly only on real errors: SPY missing, fewer than 8 of 11
-ETFs or fewer than 15 of 30 stocks with price data, or any build error. Individual degraded
+ETFs or fewer than 15 pool stocks with price data, or any build error. Individual degraded
 symbols do not fail a run; they are reported on the page. There is no Telegram or other
 push channel. The reader uses the site or RSS.
 
