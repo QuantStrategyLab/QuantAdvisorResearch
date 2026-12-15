@@ -265,7 +265,7 @@ def test_filenames_links_and_method_href_unchanged() -> None:
     assert report_filename(report) == "2026-05-30-weekly-model-recommendations.html"
     method_url = (
         "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/"
-        "docs/system-design.zh-CN.md"
+        "docs/system-design.md"
     )
     for page in (render_index_html([report]), render_report_html(report), render_archive_html([report])):
         assert 'href="archive.html"' in page

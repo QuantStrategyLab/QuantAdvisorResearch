@@ -418,9 +418,10 @@ def publish_reports(
     report_paths = list(selection.selected_paths)
     reports = [load_report(path) for path in report_paths]
     written: list[Path] = []
+    published_at = dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for report in reports:
         path = output / report_filename(report)
-        path.write_text(render_report_html(report, reports=reports), encoding="utf-8")
+        path.write_text(render_report_html(report, reports=reports, published_at=published_at), encoding="utf-8")
         written.append(path)
     icon_path = output / SITE_ICON_FILENAME
     icon_path.write_text(SITE_ICON_SVG, encoding="utf-8")

@@ -18,6 +18,8 @@ from .recommendation_reason import (
     ranking_evidence_complete,
     threshold_unmet,
 )
+from .research_render import has_research_sections, render_research_html
+from .research_sections import DISCLAIMER
 from .time_contract import is_report_expired
 
 CADENCE_LABELS_ZH = {
@@ -492,7 +494,7 @@ SITE_MEDIA_CSS = """
 
 
 METHOD_DOC_URL = (
-    "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/docs/system-design.zh-CN.md"
+    "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/docs/system-design.md"
 )
 METHOD_DOC_URL_EN = (
     "https://github.com/QuantStrategyLab/QuantAdvisorResearch/blob/main/docs/system-design.md"
@@ -1794,7 +1796,10 @@ def _method_disclaimer_section() -> str:
 
 
 def render_report_html(
-    report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None
+    report: dict[str, Any],
+    *,
+    reports: list[dict[str, Any]] | None = None,
+    published_at: str | None = None,
 ) -> str:
     cadence = str(report.get("cadence", ""))
     cadence_zh = cadence_label(report)
@@ -1845,12 +1850,22 @@ def render_report_html(
     contract_version = str(
         report.get("contract_version") or f"model_recommendations.v{report.get('schema_version', '')}"
     )
+    research = has_research_sections(report)
+    summary_lead = (
+        html.escape("Research screens only. " + DISCLAIMER + ".") if research else render_report_lead(report)
+    )
+    empty_conclusion = "" if research else render_index_empty_conclusion(report)
+    conclusions_html = (
+        render_research_html(report, published_at=published_at)
+        if research
+        else render_final_decisions_html(report, reports=reports)
+    )
     summary_panel = f"""
         <section class="panel" id="summary" aria-labelledby="summary-h">
           <div class="panel-head" style="border-bottom:0"><h2 id="summary-h">{_t("摘要", "Summary")}</h2>
             <span class="aside mono">{html.escape(contract_version)}</span></div>
-          <div class="panel-body" style="padding-top:0"><p class="lead">{render_report_lead(report)}</p></div>
-          {render_index_empty_conclusion(report)}
+          <div class="panel-body" style="padding-top:0"><p class="lead">{summary_lead}</p></div>
+          {empty_conclusion}
           {_facts_strip(report, status_html=status)}
         </section>
     """
@@ -1873,7 +1888,7 @@ def render_report_html(
         <h1>{_t(f"智慧投顾研究{cadence_zh}复盘", f"Advisory Research — {cadence_en} Review")}</h1>
         {banner}
         {summary_panel}
-        {render_final_decisions_html(report, reports=reports)}
+        {conclusions_html}
         {_input_checks_section(report)}
         {_sources_section(report)}
         {_method_disclaimer_section()}
@@ -2307,10 +2322,24 @@ def render_feed_xml(reports: list[dict[str, Any]], *, site_url: str, feed_title:
         filename = report_filename(report)
         link = f"{site_url.rstrip('/')}/{quote(filename)}"
         item = ET.SubElement(channel, "item")
-        ET.SubElement(item, "title").text = f"{report['as_of']} {cadence_label(report)}智慧投顾研究"
+        research = has_research_sections(report)
+        cadence_en = CADENCE_LABELS_EN.get(str(report.get("cadence", "")), "")
+        ET.SubElement(item, "title").text = (
+            f"{report['as_of']} {cadence_en} research screens"
+            if research
+            else f"{report['as_of']} {cadence_label(report)}智慧投顾研究"
+        )
         ET.SubElement(item, "link").text = link
         ET.SubElement(item, "guid").text = link
         ET.SubElement(item, "pubDate").text = format_datetime(report["generated_at"])
+        if research:
+            sections = report["research_sections"]
+            watch = ", ".join(sections["etf_section"]["watchlist"]) or "none"
+            ET.SubElement(item, "description").text = (
+                f"Sector ETF screen watchlist: {watch}. Data as of {sections.get('data_as_of') or 'unknown'}. "
+                f"{DISCLAIMER}."
+            )
+            continue
         top_symbols = ", ".join(report["summary"].get("top_recommended_symbols", []))
         top_themes = format_theme_ids(report["summary"].get("top_theme_ids", []))
         ET.SubElement(item, "description").text = (

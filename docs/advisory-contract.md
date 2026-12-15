@@ -115,7 +115,7 @@ pre-truncation `final_decisions.candidate_count`, the highest
 `horizon_summary.*.max_score` with its own `threshold`, and degraded inputs.
 Degraded inputs are the union of non-available `input_checks` rows and invalid
 `freshness` entries; an invalid freshness entry takes priority over an
-`available` check. The line says “均未过门槛” only when the input checks are
+`available` check. The line says all horizons are below the gate only when the input checks are
 complete, all three horizons carry ranking evidence, and every horizon maximum
 is below its own threshold. Otherwise it says the result is not a below-gate
 conclusion. The report page's caveat makes the same distinction: it claims the
@@ -129,8 +129,7 @@ derived empty-recommendation explanation.
 
 The line never echoes input `detail` or an unmapped check name, changes a gate,
 or promotes a watchlist candidate. Only the known input names are published in
-the reason line; unknown check names are reduced to a count under “其他输入” /
-“other inputs”. The input-status table shows a generic “其他输入” label instead
+the reason line; unknown check names are reduced to a count under “other inputs”. The input-status table shows a generic “other inputs” label instead
 of an unknown raw name. `detail` remains the sanitized diagnostic field.
 
 Each source has an absolute HTTP(S) `url` without userinfo, non-empty string
@@ -246,7 +245,7 @@ Allowed ratings:
 - `defer`
 - `monitor`
 
-Public Chinese renderers label `monitor` as `背景跟踪` to avoid implying an
+Public renderers label `monitor` as background tracking to avoid implying an
 actionable monitoring instruction. It means context-only and not recommended.
 
 Allowed recommendation tiers:
@@ -267,10 +266,10 @@ Allowed horizons:
 
 Default horizon windows:
 
-- `short`: `1-10个交易日`
-- `medium`: `2-12周`
-- `long`: `1-3年`
-- `not_applicable`: `不适用`
+- `short`: `1-10 trading days`
+- `medium`: `2-12 weeks`
+- `long`: `1-3 years`
+- `not_applicable`: `not applicable`
 
 Allowed source confidence values:
 
@@ -298,7 +297,7 @@ restriction applies to final picks and theme-first candidates.
 `theme_first_candidates` is optional and is derived from the theme momentum
 snapshot. It is kept as JSON/Markdown explanation and audit material with
 industry/theme background, reasons, event confirmation, and risks. The current
-public HTML, RSS, and Telegram renderers show final recommendations only, so
+public HTML and RSS renderers show final recommendations only, so
 theme candidates are not mistaken for a buy list. It is still research-only and
 must not contain account-action fields.
 
@@ -376,7 +375,7 @@ Scoring and gate intent by horizon:
 - long: saved AI shadow context or durable long-horizon context must be strong;
   event/news is supporting evidence.
 
-These fields are audit metadata. Public HTML/RSS/Telegram renderers still show
+These fields are audit metadata. Public HTML/RSS renderers still show
 only final recommendations, stock background, recommendation reasons, and risks.
 Public HTML renders final picks independently per horizon. If a pick passes both
 medium and long gates, it can appear as a full card in both columns, with the
@@ -474,4 +473,20 @@ remain readable and omit this field.
 - `fixture`: one or more inputs came from `examples/`; scheduled publication should avoid this mode.
 - `operator_supplied`: inputs did not come from fixture paths. This is the expected mode for scheduled public publication.
 
-`summary.data_quality_warnings` carries source-mode warnings for audit tooling. Public HTML, index, RSS, and Telegram summaries intentionally do not display `source_mode`; it remains an audit field in JSON.
+`summary.data_quality_warnings` carries source-mode warnings for audit tooling. Public HTML, index and RSS summaries intentionally do not display `source_mode`; it remains an audit field in JSON.
+
+## Research sections (standalone reports)
+
+Standalone reports add an optional top-level `research_sections` object. It is additive;
+schema version 6 readers may ignore it. Fields: `schema_version`, `disclaimer`
+("Research only, not investment advice, not a trading instruction"), `execution_allowed`
+(always `false`), `report_as_of`, `data_as_of`, `generated_at`, `etf_section`,
+`stock_section` and `data_provenance`. See [research-sections.md](research-sections.md).
+
+In standalone reports the internal enum values `recommend`/`watch` remain for contract
+compatibility, but their labels read "Screen leader" and "Watchlist", and they are research
+screen results, not buy lists. ETFs with fewer than the full lookback carry
+`rank_status = insufficient_history` and no rank.
+
+The recommendation review (`schema_version` 2) adds a `limitations` list: costs ignored,
+overlapping windows, benchmark price only, survivorship bias.

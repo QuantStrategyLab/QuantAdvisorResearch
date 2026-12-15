@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .advisory_report import display_percent, write_json, write_text
+from .research_sections import DISCLAIMER
 from .market_confirmation import (
     PriceBar,
     fetch_bars_with_cache,
@@ -470,64 +471,84 @@ def build_recommendation_review(
         "summary": summarize_items(items, benchmark=benchmark),
         "review_items": items,
         "data_quality_warnings": data_quality_warnings,
+        "limitations": list(REVIEW_LIMITATIONS),
         "policy": {
             "execution_allowed": False,
             "portfolio_allocation_allowed": False,
             "personalized_advice_allowed": False,
-            "downstream_use": "Point-in-time recommendation follow-up review only.",
+            "downstream_use": "Point-in-time screen follow-up review only.",
         },
     }
 
 
+REVIEW_LIMITATIONS = (
+    "Trading costs, slippage and taxes are ignored.",
+    "Weekly screens hold overlapping periods, so observations are not independent; "
+    "averages and hit rates overstate the statistical confidence.",
+    "Relative return is measured against the benchmark price series only, with no risk adjustment.",
+    "The universe is a fixed present-day list, so survivorship bias is possible.",
+    "Retrospective statistics are not predictions and not investment advice.",
+)
+
+
 def render_recommendation_review_markdown(review: dict[str, Any]) -> str:
-    lines = [f"# 推荐复盘 - {review.get('as_of', '')}", ""]
+    benchmark = review.get("benchmark")
+    lines = [f"# Screen Follow-up Review - {review.get('as_of', '')}", ""]
     summary = review.get("summary", {})
+    in_progress = sum(item.get("in_progress_count", 0) for item in summary.get("by_horizon", {}).values())
     lines.extend(
         [
-            "## 汇总",
+            "## Summary",
             "",
-            f"- 复盘条目：{summary.get('item_count', 0)}",
-            f"- 已可评估：{summary.get('evaluated_count', 0)}",
-            f"- 成熟周数：{summary.get('matured_weeks', 0)}",
-            f"- 跑赢 SPY 胜率：{display_percent(summary.get('beat_spy_rate'))}",
-            f"- 平均超额收益（相对 SPY）：{display_percent(summary.get('mean_excess_return'))}",
-            f"- 待观察：{summary.get('pending_count', 0)}",
-            f"- 进行中：{sum(item.get('in_progress_count', 0) for item in summary.get('by_horizon', {}).values())}",
-            f"- 缺少价格数据：{summary.get('insufficient_price_data_count', 0)}",
-            "- 不同持有期不合并计算平均收益；以下按周期分别统计。",
+            f"- Items reviewed: {summary.get('item_count', 0)}",
+            f"- Evaluable: {summary.get('evaluated_count', 0)}",
+            f"- Matured weeks: {summary.get('matured_weeks', 0)}",
+            f"- Share beating {benchmark}: {display_percent(summary.get('beat_spy_rate'))}",
+            f"- Mean excess return vs {benchmark}: {display_percent(summary.get('mean_excess_return'))}",
+            f"- Pending: {summary.get('pending_count', 0)}",
+            f"- In progress: {in_progress}",
+            f"- Missing price data: {summary.get('insufficient_price_data_count', 0)}",
+            "- Holding periods are not pooled; statistics are reported per horizon below.",
             "",
-            "## 周期分布",
+            "## Limitations",
+            "",
+            f"- Benchmark: {benchmark}, total-return proxy from the same price source.",
+            *[f"- {text}" for text in REVIEW_LIMITATIONS],
+            "",
+            "## By horizon",
             "",
         ]
     )
     for horizon in ("long", "medium", "short"):
         item = summary.get("by_horizon", {}).get(horizon, {})
+        leaders = ", ".join(item.get("top_outperformers", [])) or "none"
         lines.append(
-            f"- {item.get('label', horizon)}：{item.get('evaluated_count', 0)}/{item.get('item_count', 0)} 已评估，"
-            f"样本量 {item.get('sample_size', 0)}，平均 {display_percent(item.get('average_relative_return'))}，"
-            f"中位数 {display_percent(item.get('median_relative_return'))}，命中率 {display_percent(item.get('hit_rate'))}，"
-            f"领先标的 {', '.join(item.get('top_outperformers', [])) or '暂无'}"
+            f"- {horizon}: {item.get('evaluated_count', 0)}/{item.get('item_count', 0)} evaluated, "
+            f"sample size {item.get('sample_size', 0)}, mean {display_percent(item.get('average_relative_return'))}, "
+            f"median {display_percent(item.get('median_relative_return'))}, "
+            f"hit rate {display_percent(item.get('hit_rate'))}, leaders {leaders}"
         )
     warnings = review.get("data_quality_warnings", [])
     if warnings:
-        lines.extend(["", "## 数据质量提示", ""])
+        lines.extend(["", "## Data quality notes", ""])
         lines.extend(f"- {warning}" for warning in warnings)
-    lines.extend(["", "## 明细", ""])
+    lines.extend(["", "## Detail", ""])
     for item in review.get("review_items", []):
         lines.extend(
             [
                 f"### {item.get('symbol')} - {item.get('name')}",
-                f"- 推荐日期：{item.get('report_as_of')}；复盘日期：{item.get('review_as_of')}",
-                f"- 周期：{item.get('primary_horizon_label') or item.get('primary_horizon')}",
-                f"- 价格区间：{item.get('start_price_date') or '无'} 到 {item.get('end_price_date') or '无'}",
-                f"- 绝对收益：{display_percent(item.get('absolute_return'))}",
-                f"- 相对 {review.get('benchmark')}：{display_percent(item.get('relative_return'))}",
-                f"- 成熟度：{item.get('maturity_status')}（需要 {item.get('maturity_required_trading_days', 0)} 个交易日，"
-                f"当前 {item.get('trading_observations', 0)} 个）",
-                f"- 状态：{item.get('outcome')}",
+                f"- Screen date: {item.get('report_as_of')}; review date: {item.get('review_as_of')}",
+                f"- Horizon: {item.get('primary_horizon')}",
+                f"- Price window: {item.get('start_price_date') or 'n/a'} to {item.get('end_price_date') or 'n/a'}",
+                f"- Absolute return: {display_percent(item.get('absolute_return'))}",
+                f"- Relative to {benchmark}: {display_percent(item.get('relative_return'))}",
+                f"- Maturity: {item.get('maturity_status')} (needs {item.get('maturity_required_trading_days', 0)} "
+                f"trading days, has {item.get('trading_observations', 0)})",
+                f"- Outcome: {item.get('outcome')}",
                 "",
             ]
         )
+    lines.extend(["", f"{DISCLAIMER}.", ""])
     return "\n".join(lines).rstrip() + "\n"
 
 

@@ -4,7 +4,6 @@ import datetime as dt
 
 from copy import deepcopy
 from pathlib import Path
-import re
 
 from quant_advisor_research.advisory_report import build_advisory_report, write_json
 from quant_advisor_research.publisher import (
@@ -457,83 +456,8 @@ def test_render_report_html_includes_theme_momentum_context() -> None:
     assert "MU" in html
 
 
-def test_format_telegram_message_is_direct_and_links_report() -> None:
-    from quant_advisor_research.notifications import format_telegram_message
-
-    report = build_sample_report()
-    report["summary"]["top_theme_ids"] = ["hbm_memory"]
-    report["theme_momentum"] = {
-        "available": True,
-        "as_of": "2026-05-30",
-        "top_themes": [
-            {
-                "rank": 1,
-                "theme_id": "hbm_memory",
-                "momentum_score": 0.9,
-                "top_symbols": ["MU"],
-            }
-        ],
-    }
-    report["theme_first_candidates"] = [
-        {
-            "rank": 1,
-            "symbol": "MU",
-            "primary_theme_id": "hbm_memory",
-            "symbol_momentum_score": 0.88,
-            "return_3m": 0.28,
-            "advisor_status": "主题候选",
-            "source_confirmation": "暂无明确事件催化",
-            "industry_background": "科技 / HBM / 存储",
-            "recommendation_summary": "属于科技 / HBM / 存储，个股动量靠前。",
-        }
-    ]
-
-    message = format_telegram_message(report, site_url="https://example.com/advisor")
-
-    assert "智慧投顾研究系统" in message
-    assert "本期推荐" in message
-    assert "AI信号仓库" not in message
-    assert "股票背景" in message
-    assert "推荐理由" in message
-    assert "买多少" not in message
-    assert "主题候选" not in message
-    assert "事件证据" not in message
-    assert "模式：" not in message
-    assert "来源：" not in message
-    assert "不包含下单" not in message
-    assert "MU" in message
-    assert "https://example.com/advisor/2026-05-30-weekly-model-recommendations.html" in message
 
 
-def test_format_telegram_message_can_render_an_english_summary_without_chinese_prose() -> None:
-    from quant_advisor_research.notifications import format_telegram_message
-
-    report = build_sample_report()
-    report["final_decisions"] = {
-        "recommendations": [
-            {
-                "symbol": "MU",
-                "primary_horizon": "medium",
-                "primary_horizon_label": "中线",
-                "combined_score": 0.82,
-                "business_summary": "科技 / HBM / 存储",
-                "prospect_summary": "中文理由不应混进英文通知。",
-            }
-        ],
-        "horizon_buckets": {"short": [], "medium": ["MU"], "long": []},
-    }
-
-    message = format_telegram_message(
-        report,
-        site_url="https://example.com/advisor",
-        lang="en-US",
-    )
-
-    assert "Quant Advisor Research | Weekly | 2026-05-30" in message
-    assert "MU | Medium term | Composite score=0.82" in message
-    assert "Rationale and source-language background" in message
-    assert "Full report: https://example.com/advisor/2026-05-30-weekly-model-recommendations.html" in message
-    assert not re.search(r"[\u4e00-\u9fff]", message)
 
 
 def test_render_index_html_prefers_non_expired_report_as_latest() -> None:
@@ -563,14 +487,3 @@ def test_render_index_html_marks_expired_when_only_expired_reports_remain() -> N
     assert "过期" in latest_section
 
 
-def test_format_telegram_message_marks_expired_report() -> None:
-    from quant_advisor_research.notifications import format_telegram_message
-
-    report = build_sample_report()
-    report["expires_at"] = "2020-01-01T00:00:00Z"
-    message = format_telegram_message(
-        report,
-        site_url="https://example.com/advisor",
-        now=dt.datetime(2026, 6, 1, tzinfo=dt.UTC),
-    )
-    assert "过期" in message

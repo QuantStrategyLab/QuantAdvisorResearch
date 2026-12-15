@@ -86,7 +86,7 @@ jobs:
             ARGS+=(
               --site-output-dir site
               --site-url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
-              --feed-title "智慧投顾研究系统"
+              --feed-title "Quant Advisor Research"
               --recover-site-archive
             )
           fi

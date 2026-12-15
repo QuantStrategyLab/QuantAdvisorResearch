@@ -84,7 +84,7 @@ jobs:
             --output-dir data/output/published
             --site-output-dir site
             --site-url "${SITE_URL}"
-            --feed-title "智慧投顾研究系统"
+            --feed-title "Quant Advisor Research"
             --recover-site-archive
             --market-cache-dir .cache/market-data
             --recommendation-review
