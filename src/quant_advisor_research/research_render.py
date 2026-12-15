@@ -45,21 +45,70 @@ def _etf_rows(section: dict[str, Any]) -> list[list[str]]:
     return rows
 
 
-def _stock_rows(section: dict[str, Any]) -> list[list[str]]:
-    return [
-        [
-            str(item["ticker"]),
-            str(item["name"]),
-            _pct(item.get("tsmom_12m")),
-            _pct(item.get("relative_to_spy_12m")),
-            f"#{item['rank']}" if item.get("rank") else STATUS_TEXT.get(str(item.get("rank_status")), "not ranked"),
-        ]
-        for item in section["entries"]
-    ]
-
-
 ETF_HEADER = ["Ticker", "Sector", "12M return", "Primary rank", "Residual score", "Shadow rank"]
-STOCK_HEADER = ["Ticker", "Name", "12M return", "Vs SPY", "Rank"]
+
+
+def _seen_text(item: dict[str, Any]) -> str:
+    when = item.get("first_seen_at")
+    if not when:
+        return ""
+    return f", first seen {when}" if item.get("factor") == "events" else f", computed {when}"
+
+
+def _source_md(item: dict[str, Any]) -> str:
+    url = item.get("source_url") or ""
+    link = f"[{item['source_name']}]({url})" if url else str(item["source_name"])
+    return f"{link}{_seen_text(item)}"
+
+
+def _stock_markdown(section: dict[str, Any]) -> list[str]:
+    pool = section["pool"]
+    out = ["", f"## {section['title']}", "", f"Observations as of {section['as_of']} (data as of {section.get('data_as_of')}); "
+           f"pool: {pool['source']} ({pool['size']} names). Not a buy list."]
+    defense = section["breadth_defense"]
+    out.append(f"Breadth defense: {defense['state']} (share above 200-day average: {defense.get('breadth')}).")
+    feeds = section["feeds"]
+    out.append(f"Event feeds: {feeds['total'] - feeds['failed']}/{feeds['total']} reachable; "
+               f"{section['events_in_window']} events in the 90-day window.")
+    for card in section["cards"]:
+        out += ["", f"### {card['ticker']} - {card['name']} ({card['action_label']}, {card['horizon_label']}, "
+                f"{card['horizon_window']})", f"Score {card['score']:.2f}; as of {card['as_of']}.", "", "Reasons:"]
+        out += [f"- {r['text']} ({_source_md(r)})" for r in card["reasons"]]
+        out.append("Risks:")
+        out += [f"- {r['text']} ({_source_md(r)})" for r in card["risks"]]
+    if not section["cards"]:
+        out += ["", "No stock met the observation gates this period."]
+    return out
+
+
+def _stock_html(section: dict[str, Any]) -> str:
+    def link(item: dict[str, Any]) -> str:
+        name = html.escape(str(item["source_name"]))
+        url = str(item.get("source_url") or "")
+        anchor = f'<a href="{html.escape(url, quote=True)}" rel="noopener">{name}</a>' if url.startswith("https://") else name
+        return f"{anchor}{html.escape(_seen_text(item))}"
+
+    cards = []
+    for card in section["cards"]:
+        reasons = "".join(f"<li>{html.escape(r['text'])} <span class=\"small muted\">({link(r)})</span></li>" for r in card["reasons"])
+        risks = "".join(f"<li>{html.escape(r['text'])} <span class=\"small muted\">({link(r)})</span></li>" for r in card["risks"])
+        cards.append(
+            f'<article class="pick"><h3>{html.escape(card["ticker"])} - {html.escape(card["name"])}</h3>'
+            f'<p class="small muted">{html.escape(card["action_label"])} | {html.escape(card["horizon_label"])} '
+            f'({html.escape(card["horizon_window"])}) | score {card["score"]:.2f} | as of {html.escape(card["as_of"])}</p>'
+            f"<p><strong>Reasons</strong></p><ul>{reasons}</ul><p><strong>Risks</strong></p><ul>{risks}</ul></article>"
+        )
+    pool, defense, feeds = section["pool"], section["breadth_defense"], section["feeds"]
+    intro = (
+        f"Observations as of {section['as_of']} (data as of {section.get('data_as_of')}); pool: {pool['source']} "
+        f"({pool['size']} names). Not a buy list. Breadth defense: {defense['state']}. "
+        f"Event feeds reachable: {feeds['total'] - feeds['failed']}/{feeds['total']}."
+    )
+    body = "".join(cards) or "<p>No stock met the observation gates this period.</p>"
+    return (
+        f'<section class="panel section" id="stock_section"><div class="panel-head"><h2>{html.escape(section["title"])}</h2></div>'
+        f'<div class="panel-body"><p>{html.escape(intro)}</p>{body}</div></section>'
+    )
 
 
 def _time_lines(sections: dict[str, Any], published_at: str | None = None) -> list[str]:
@@ -103,19 +152,15 @@ def render_research_markdown(report: dict[str, Any], *, published_at: str | None
     sections = report["research_sections"]
     out = [f"# Quant Advisor Research - {report['as_of']}", "", f"> {DISCLAIMER}", ""]
     out += [f"- {line}" for line in _time_lines(sections, published_at)]
-    blocks = [("etf_section", ETF_HEADER, _etf_rows), ("stock_section", STOCK_HEADER, _stock_rows)]
-    for key, header, rows_fn in blocks:
-        section = sections.get(key)
-        if not section:
-            continue
-        out += ["", f"## {section['title']}", ""]
-        watch = ", ".join(section["watchlist"]) or "none"
-        out.append(f"Screen watchlist (positive full-lookback trend, highest first): {watch}")
-        missing = ", ".join(section["insufficient_history_tickers"]) or "none"
-        out += [f"Insufficient history, not ranked: {missing}", ""]
-        out.append("| " + " | ".join(header) + " |")
-        out.append("|" + "---|" * len(header))
-        out += ["| " + " | ".join(row) + " |" for row in rows_fn(section)]
+    etf = sections["etf_section"]
+    out += ["", f"## {etf['title']}", ""]
+    out.append(f"Screen watchlist (positive full-lookback trend, highest first): {', '.join(etf['watchlist']) or 'none'}")
+    out += [f"Insufficient history, not ranked: {', '.join(etf['insufficient_history_tickers']) or 'none'}", ""]
+    out.append("| " + " | ".join(ETF_HEADER) + " |")
+    out.append("|" + "---|" * len(ETF_HEADER))
+    out += ["| " + " | ".join(row) + " |" for row in _etf_rows(etf)]
+    if sections.get("stock_section"):
+        out += _stock_markdown(sections["stock_section"])
     out += ["", "## Method and data quality", ""]
     out += [f"- {line}" for line in _method_lines(sections) + _degradation_lines(sections)]
     out += ["", f"{DISCLAIMER}.", ""]
@@ -140,19 +185,17 @@ def render_research_html(report: dict[str, Any], *, published_at: str | None = N
         _list_html(_time_lines(sections, published_at)),
         "</div></section>",
     ]
-    blocks = [("etf_section", ETF_HEADER, _etf_rows), ("stock_section", STOCK_HEADER, _stock_rows)]
-    for key, header, rows_fn in blocks:
-        section = sections.get(key)
-        if not section:
-            continue
-        watch = ", ".join(section["watchlist"]) or "none"
-        missing = ", ".join(section["insufficient_history_tickers"]) or "none"
-        parts.append(
-            f'<section class="panel section" id="{key}"><div class="panel-head"><h2>{html.escape(section["title"])}</h2></div>'
-            f'<div class="panel-body"><p>Screen watchlist: {html.escape(watch)}</p>'
-            f"<p>Insufficient history, not ranked: {html.escape(missing)}</p>"
-            f"{_table_html(header, rows_fn(section))}</div></section>"
-        )
+    etf = sections["etf_section"]
+    watch = ", ".join(etf["watchlist"]) or "none"
+    missing = ", ".join(etf["insufficient_history_tickers"]) or "none"
+    parts.append(
+        f'<section class="panel section" id="etf_section"><div class="panel-head"><h2>{html.escape(etf["title"])}</h2></div>'
+        f'<div class="panel-body"><p>Screen watchlist: {html.escape(watch)}</p>'
+        f"<p>Insufficient history, not ranked: {html.escape(missing)}</p>"
+        f"{_table_html(ETF_HEADER, _etf_rows(etf))}</div></section>"
+    )
+    if sections.get("stock_section"):
+        parts.append(_stock_html(sections["stock_section"]))
     parts.append(
         '<section class="panel section" id="method-quality"><div class="panel-head"><h2>Method and data quality</h2></div>'
         f'<div class="panel-body">{_list_html(_method_lines(sections) + _degradation_lines(sections))}'

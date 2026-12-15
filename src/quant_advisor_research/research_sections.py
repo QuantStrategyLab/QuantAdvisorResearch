@@ -1,4 +1,4 @@
-"""Reading-only research sections: a sector-ETF momentum screen and a large-cap stock screen.
+"""Reading-only research sections: a sector-ETF momentum screen and a multi-indicator stock watchlist.
 
 Both sections are research views for a reader. They never feed trading configuration, never
 read broker data and never carry execution permission (``execution_allowed`` is always false).
@@ -7,69 +7,18 @@ read broker data and never carry execution permission (``execution_allowed`` is 
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .market_confirmation import PriceBar, fetch_bars_with_cache, load_cached_bars
-from .sector_momentum import (
-    DEFAULT_BENCHMARK,
-    DEFAULT_TSMOM_LOOKBACK_DAYS,
-    DEFAULT_TSMOM_MIN_OBSERVATIONS,
-    _clean_bars,
-    compute_tsmom_12m,
-)
+from .sector_momentum import DEFAULT_BENCHMARK, _clean_bars
 
 SECTIONS_SCHEMA_VERSION = "1"
 DISCLAIMER = "Research only, not investment advice, not a trading instruction"
-STOCK_SCREEN_MODEL = "tsmom_12m"
-STOCK_WATCHLIST_SIZE = 5
 # Fail loudly when the data is unusable rather than publishing a near-empty report.
 MIN_ETF_SYMBOLS_WITH_DATA = 8
 MIN_STOCK_SYMBOLS_WITH_DATA = 15
 PRIMARY_SOURCES = frozenset({"yahoo_chart", "yahoo_chart_proxy"})
-
-
-@dataclass(frozen=True)
-class StockSpec:
-    ticker: str
-    name: str
-
-
-# Fixed, documented large-cap universe (docs/research-sections.md). Changing it is a code change.
-STOCK_UNIVERSE: tuple[StockSpec, ...] = (
-    StockSpec("AAPL", "Apple"),
-    StockSpec("MSFT", "Microsoft"),
-    StockSpec("NVDA", "NVIDIA"),
-    StockSpec("AMZN", "Amazon"),
-    StockSpec("GOOGL", "Alphabet"),
-    StockSpec("META", "Meta Platforms"),
-    StockSpec("AVGO", "Broadcom"),
-    StockSpec("TSLA", "Tesla"),
-    StockSpec("BRK-B", "Berkshire Hathaway"),
-    StockSpec("JPM", "JPMorgan Chase"),
-    StockSpec("V", "Visa"),
-    StockSpec("MA", "Mastercard"),
-    StockSpec("LLY", "Eli Lilly"),
-    StockSpec("UNH", "UnitedHealth Group"),
-    StockSpec("JNJ", "Johnson & Johnson"),
-    StockSpec("XOM", "Exxon Mobil"),
-    StockSpec("CVX", "Chevron"),
-    StockSpec("WMT", "Walmart"),
-    StockSpec("COST", "Costco"),
-    StockSpec("PG", "Procter & Gamble"),
-    StockSpec("KO", "Coca-Cola"),
-    StockSpec("PEP", "PepsiCo"),
-    StockSpec("HD", "Home Depot"),
-    StockSpec("ORCL", "Oracle"),
-    StockSpec("CRM", "Salesforce"),
-    StockSpec("ADBE", "Adobe"),
-    StockSpec("NFLX", "Netflix"),
-    StockSpec("AMD", "Advanced Micro Devices"),
-    StockSpec("CSCO", "Cisco Systems"),
-    StockSpec("ABBV", "AbbVie"),
-)
-STOCK_TICKERS: tuple[str, ...] = tuple(spec.ticker for spec in STOCK_UNIVERSE)
 
 
 class InsufficientMarketDataError(RuntimeError):
@@ -116,78 +65,6 @@ def load_bars_with_provenance(
     }
 
 
-def _rank_stock_entry(spec: StockSpec, bars: list[PriceBar], spy_return: float | None) -> dict[str, Any]:
-    value, lookback_used, full = compute_tsmom_12m(
-        bars,
-        lookback_days=DEFAULT_TSMOM_LOOKBACK_DAYS,
-        min_observations=DEFAULT_TSMOM_MIN_OBSERVATIONS,
-    )
-    if not bars:
-        status = "no_data"
-    elif full:
-        status = "ranked"
-    else:
-        status = "insufficient_history"
-    ranked_value = value if full else None
-    return {
-        "ticker": spec.ticker,
-        "name": spec.name,
-        "rank_status": status,
-        "observations": len(bars),
-        "lookback_used": lookback_used,
-        "tsmom_12m": ranked_value,
-        "relative_to_spy_12m": (
-            round(ranked_value - spy_return, 6) if ranked_value is not None and spy_return is not None else None
-        ),
-        "positive_trend": bool(ranked_value is not None and ranked_value > 0.0),
-        "rank": None,
-    }
-
-
-def evaluate_stock_screen(
-    bars_by_symbol: dict[str, list[PriceBar]],
-    spy_bars: list[PriceBar],
-    *,
-    as_of: dt.date,
-    universe: tuple[StockSpec, ...] = STOCK_UNIVERSE,
-    watchlist_size: int = STOCK_WATCHLIST_SIZE,
-) -> dict[str, Any]:
-    """Deterministic 12-month momentum screen over a fixed large-cap universe."""
-
-    spy_value, _, spy_full = compute_tsmom_12m(
-        _clean_bars(spy_bars, as_of=as_of),
-        lookback_days=DEFAULT_TSMOM_LOOKBACK_DAYS,
-        min_observations=DEFAULT_TSMOM_MIN_OBSERVATIONS,
-    )
-    spy_return = spy_value if spy_full else None
-    entries = [
-        _rank_stock_entry(spec, _clean_bars(bars_by_symbol.get(spec.ticker, []), as_of=as_of), spy_return)
-        for spec in universe
-    ]
-    ranked = sorted(
-        (entry for entry in entries if entry["tsmom_12m"] is not None),
-        key=lambda item: (-float(item["tsmom_12m"]), str(item["ticker"])),
-    )
-    for position, entry in enumerate(ranked, start=1):
-        entry["rank"] = position
-    watchlist = [entry["ticker"] for entry in ranked if entry["positive_trend"]][:watchlist_size]
-    order = {entry["ticker"]: index for index, entry in enumerate(ranked)}
-    entries.sort(key=lambda item: (order.get(item["ticker"], len(order)), str(item["ticker"])))
-    return {
-        "as_of": as_of.isoformat(),
-        "model": STOCK_SCREEN_MODEL,
-        "benchmark": DEFAULT_BENCHMARK,
-        "benchmark_tsmom_12m": spy_return,
-        "lookback_days": DEFAULT_TSMOM_LOOKBACK_DAYS,
-        "execution_allowed": False,
-        "universe_size": len(entries),
-        "ranked_count": len(ranked),
-        "insufficient_history_tickers": [e["ticker"] for e in entries if e["rank_status"] == "insufficient_history"],
-        "watchlist": watchlist,
-        "entries": entries,
-    }
-
-
 def require_enough_data(records: list[dict[str, Any]], *, minimum: int, label: str) -> None:
     usable = sum(1 for record in records if record["bar_count"] > 0)
     if usable < minimum:
@@ -226,20 +103,6 @@ def _etf_section(sector_momentum: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _stock_section(stock_screen: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "title": "Large-cap stock momentum screen",
-        "model": stock_screen["model"],
-        "benchmark": stock_screen["benchmark"],
-        "benchmark_tsmom_12m": stock_screen.get("benchmark_tsmom_12m"),
-        "lookback_days": stock_screen["lookback_days"],
-        "universe": "fixed large-cap list (see docs/research-sections.md)",
-        "watchlist": list(stock_screen["watchlist"]),
-        "insufficient_history_tickers": list(stock_screen["insufficient_history_tickers"]),
-        "entries": list(stock_screen["entries"]),
-    }
-
-
 def build_research_sections(
     *,
     as_of: dt.date,
@@ -263,5 +126,5 @@ def build_research_sections(
         "data_provenance": {"symbols": provenance, "degraded": degraded},
     }
     if stock_screen is not None:
-        sections["stock_section"] = _stock_section(stock_screen)
+        sections["stock_section"] = stock_screen
     return sections

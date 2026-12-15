@@ -9,7 +9,7 @@ from pathlib import Path
 
 from quant_advisor_research.market_confirmation import PriceBar, write_cached_bars
 from quant_advisor_research.build_pipeline import build_advisory_artifacts
-from quant_advisor_research.research_sections import STOCK_TICKERS
+from quant_advisor_research.stock_config import STOCK_TICKERS
 from quant_advisor_research.sector_momentum import US_SECTOR_ETF_TICKERS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,3 +84,14 @@ def test_run_never_allows_execution_and_writes_only_inside_its_outputs(tmp_path:
     for path in (sandbox / "site").glob("top3_candidates*.json"):
         exported = json.loads(path.read_text(encoding="utf-8"))
         assert all(value is False for key, value in _walk(exported) if key == "execution_allowed")
+
+
+def test_stock_module_only_reaches_allowlisted_public_hosts() -> None:
+    from urllib.parse import urlparse
+
+    from quant_advisor_research.stock_config import EDGAR_8K_URL, GOV_FEEDS, TICKER_NEWS_URL
+
+    allowed = {"www.whitehouse.gov", "www.sec.gov", "www.federalreserve.gov", "www.nist.gov", "www.cisa.gov",
+               "feeds.finance.yahoo.com"}
+    urls = [feed.url for feed in GOV_FEEDS] + [EDGAR_8K_URL, TICKER_NEWS_URL]
+    assert all(urlparse(url).scheme == "https" and urlparse(url).hostname in allowed for url in urls)

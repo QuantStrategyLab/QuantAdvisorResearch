@@ -11,7 +11,7 @@ trading instructions.
 ## What this is
 
 QuantAdvisorResearch is a reading-only research desk, like a markets section. Each week it
-publishes a sector-ETF momentum screen and a large-cap stock momentum screen as a static
+publishes a sector-ETF momentum screen and a multi-indicator stock watchlist (events, theme momentum, quant base, price confirmation) as a static
 site and RSS feed, plus a monthly follow-up review. It is deterministic, uses free public
 price data and makes no LLM calls. It is isolated from the trading systems and is meant to
 be read, not to drive trades. See [`docs/research-sections.md`](docs/research-sections.md).
