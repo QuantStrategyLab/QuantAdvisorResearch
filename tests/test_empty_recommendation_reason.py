@@ -153,7 +153,7 @@ def test_empty_without_complete_ranking_evidence_does_not_claim_all_below_gate()
 
     # The page's own caveat makes the same claim, so the two cannot disagree.
     page = render_report_html(report)
-    assert "部分周期缺少排名证据" in page
+    assert "Ranking evidence is missing for one or more horizons" in page
 
 
 def test_empty_with_a_score_above_its_gate_says_none_entered() -> None:
@@ -221,10 +221,8 @@ def test_above_gate_reason_and_page_caveat_agree() -> None:
     report_page = render_report_html(report)
     homepage = render_index_html([report], now=dt.datetime(2026, 5, 31, tzinfo=dt.UTC))
     for page in (report_page, homepage):
-        assert line in page
-        assert "信号未达到门槛" not in page
+        assert format_empty_recommendation_line(report, lang="en") in page
         assert "signals did not meet the gate" not in page
-        assert "信号未进入推荐" in page
 
 
 

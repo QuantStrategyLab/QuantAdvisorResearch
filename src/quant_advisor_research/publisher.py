@@ -11,7 +11,6 @@ from typing import Any
 from ._html_renderer import (
     ARCHIVE_PAGE_CSS,
     CADENCE_LABELS_EN,
-    CADENCE_LABELS_ZH,
     HORIZON_COLUMNS,
     INDEX_HISTORY_LIMIT,
     INDEX_PAGE_CSS,
@@ -28,12 +27,9 @@ from ._html_renderer import (
     displayed_horizon_symbols,
     format_candidate_theme_ids,
     format_datetime,
-    format_horizon_conclusion,
     format_horizon_conclusion_en,
     format_horizon_summary,
-    format_momentum_factor_summary,
     format_momentum_factor_summary_en,
-    format_report_takeaway,
     format_report_takeaway_en,
     format_theme_ids,
     horizon_display_meta,
@@ -41,7 +37,6 @@ from ._html_renderer import (
     horizon_summary_symbols,
     index_inputs_verified,
     index_threshold_unmet,
-    join_zh_items,
     ranked_horizon_picks,
     render_archive_card,
     render_archive_html,
@@ -68,7 +63,6 @@ from .period_contract import CanonicalPeriod, PeriodContractError, canonical_per
 __all__ = [
     "ARCHIVE_PAGE_CSS",
     "CADENCE_LABELS_EN",
-    "CADENCE_LABELS_ZH",
     "HORIZON_COLUMNS",
     "INDEX_HISTORY_LIMIT",
     "INDEX_PAGE_CSS",
@@ -89,12 +83,9 @@ __all__ = [
     "displayed_horizon_symbols",
     "format_candidate_theme_ids",
     "format_datetime",
-    "format_horizon_conclusion",
     "format_horizon_conclusion_en",
     "format_horizon_summary",
-    "format_momentum_factor_summary",
     "format_momentum_factor_summary_en",
-    "format_report_takeaway",
     "format_report_takeaway_en",
     "format_theme_ids",
     "horizon_display_meta",
@@ -103,7 +94,6 @@ __all__ = [
     "index_inputs_verified",
     "index_threshold_unmet",
     "is_same_period_duplicate",
-    "join_zh_items",
     "load_report",
     "main",
     "preflight_publish_destinations",
@@ -446,7 +436,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--reports", nargs="+", required=True, help="One or more advisory report JSON files.")
     parser.add_argument("--output-dir", required=True, help="Static site output directory.")
     parser.add_argument("--site-url", default="https://quantstrategylab.github.io/QuantAdvisorResearch")
-    parser.add_argument("--feed-title", default="智慧投顾研究系统")
+    parser.add_argument("--feed-title", default="Quant Advisor Research")
     return parser
 
 

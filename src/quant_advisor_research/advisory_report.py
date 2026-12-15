@@ -128,33 +128,33 @@ CADENCE_LABELS_ZH = {
 }
 
 SECTOR_LABELS_ZH = {
-    "technology": "科技",
-    "energy": "能源",
-    "financials": "金融",
-    "healthcare": "医疗",
-    "industrials": "工业",
-    "consumer": "消费",
-    "consumer_discretionary": "可选消费",
-    "communication_services": "通信服务",
-    "utilities": "公用事业",
+    "technology": "Technology",
+    "energy": "Energy",
+    "financials": "Financials",
+    "healthcare": "Health care",
+    "industrials": "Industrials",
+    "consumer": "Consumer",
+    "consumer_discretionary": "Consumer discretionary",
+    "communication_services": "Communication services",
+    "utilities": "Utilities",
 }
 
 THEME_LABELS_ZH = {
-    "ai_compute": "AI 算力平台",
-    "hbm_memory": "HBM / 存储",
-    "foundry_semicap": "晶圆代工 / 半导体设备",
-    "ai_server_infrastructure": "AI 服务器 / 数据中心硬件",
-    "data_center_power": "数据中心电力与冷却",
-    "cybersecurity": "企业网络安全",
-    "defense_aerospace": "国防与航空航天",
-    "energy_security": "能源安全 / 油气",
-    "clean_energy_grid": "清洁能源 / 电网",
-    "financial_market_infrastructure": "金融与市场基础设施",
-    "healthcare_policy": "医疗政策 / 管理式医疗",
-    "consumer_platforms": "消费平台 / 广告",
-    "industrial_automation": "工业自动化 / 回流制造",
-    "crypto_infrastructure": "加密资产基础设施",
-    "automobility_ev": "汽车智能化 / EV 转型",
+    "ai_compute": "AI compute platforms",
+    "hbm_memory": "HBM / memory",
+    "foundry_semicap": "Foundry / semiconductor equipment",
+    "ai_server_infrastructure": "AI servers / data-center hardware",
+    "data_center_power": "Data-center power and cooling",
+    "cybersecurity": "Enterprise cybersecurity",
+    "defense_aerospace": "Defense and aerospace",
+    "energy_security": "Energy security / oil and gas",
+    "clean_energy_grid": "Clean energy / grid",
+    "financial_market_infrastructure": "Financial and market infrastructure",
+    "healthcare_policy": "Health policy / managed care",
+    "consumer_platforms": "Consumer platforms / advertising",
+    "industrial_automation": "Industrial automation / reshoring",
+    "crypto_infrastructure": "Crypto infrastructure",
+    "automobility_ev": "Automotive intelligence / EV transition",
 }
 
 COMPANY_PROFILES_ZH = {
@@ -759,13 +759,13 @@ def display_percent(value: Any, *, digits: int = 1) -> str:
 
 def sector_label(value: Any) -> str:
     text = str(value or "").strip()
-    return SECTOR_LABELS_ZH.get(text, text or "未分类")
+    return SECTOR_LABELS_ZH.get(text, text or "Uncategorized")
 
 
 def theme_label(theme_id: Any, theme_name: Any = "") -> str:
     theme_key = str(theme_id or "").strip()
     fallback = str(theme_name or "").strip()
-    return THEME_LABELS_ZH.get(theme_key, fallback or theme_key or "未分类主题")
+    return THEME_LABELS_ZH.get(theme_key, fallback or theme_key or "Uncategorized theme")
 
 
 def event_evidence_label(confidence: Any) -> str:

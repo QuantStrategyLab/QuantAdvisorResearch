@@ -675,7 +675,7 @@ def test_top3_export_rejects_mismatched_as_of_date() -> None:
 
 
 def test_standalone_reason_displays_20d_vol_and_disclaimer_en_method_link() -> None:
-    from quant_advisor_research._html_renderer import METHOD_DOC_URL_EN, _method_disclaimer_section
+    from quant_advisor_research._html_renderer import METHOD_DOC_URL, _method_disclaimer_section
     from quant_advisor_research.advisory_report import _build_sector_momentum_outputs
 
     recs, _ = _build_sector_momentum_outputs(
@@ -704,7 +704,7 @@ def test_standalone_reason_displays_20d_vol_and_disclaimer_en_method_link() -> N
     assert "18.4%" in recs[0]["reasons"][0]
 
     disclaimer_html = _method_disclaimer_section()
-    assert f'class="method-link" href="{METHOD_DOC_URL_EN}" data-l="en" lang="en"' in disclaimer_html
+    assert f'class="method-link" href="{METHOD_DOC_URL}">Method documentation' in disclaimer_html
 
 
 
