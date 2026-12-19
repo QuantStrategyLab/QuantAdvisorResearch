@@ -1,15 +1,56 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import math
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from .build_pipeline import DEFAULT_FEED_TITLE, DEFAULT_SITE_URL, build_advisory_artifacts, parse_date
+from .market_confirmation import PriceBar, write_cached_bars
+from .sector_momentum import US_SECTOR_ETF_TICKERS
+from .stock_section import choose_pool
 
 
 REQUIRED_HORIZONS = ("long", "medium", "short")
+SMOKE_BAR_COUNT = 270
+
+
+def _smoke_weekdays(as_of: dt.date, count: int = SMOKE_BAR_COUNT) -> list[dt.date]:
+    days: list[dt.date] = []
+    cursor = as_of
+    while len(days) < count:
+        if cursor.weekday() < 5:
+            days.append(cursor)
+        cursor -= dt.timedelta(days=1)
+    days.reverse()
+    return days
+
+
+def _populate_smoke_market_cache(cache_dir: Path, as_of: dt.date) -> None:
+    """Seed deterministic offline price bars so standalone smoke runs without network."""
+    days = _smoke_weekdays(as_of)
+    pool, _ = choose_pool(None)
+    symbols = ["SPY", *US_SECTOR_ETF_TICKERS, *(spec.ticker for spec in pool)]
+    seen: set[str] = set()
+    for idx, symbol in enumerate(symbols):
+        ticker = symbol.strip().upper()
+        if not ticker or ticker in seen:
+            continue
+        seen.add(ticker)
+        drift = 0.0003 + (idx % 7) * 0.00015
+        base = 50.0 + (idx % 11) * 15.0
+        bars = [
+            PriceBar(
+                date=day,
+                close=round(base * math.exp(drift * step) * (1.0 + 0.015 * math.sin((step + idx) / 9.0)), 4),
+                volume=1_000_000.0 + (step % 13) * 25_000.0,
+            )
+            for step, day in enumerate(days)
+        ]
+        write_cached_bars(ticker, bars, cache_dir=cache_dir)
 
 
 def assert_report_shape(report: dict[str, Any]) -> None:
@@ -27,7 +68,7 @@ def assert_report_shape(report: dict[str, Any]) -> None:
             raise RuntimeError(f"report_missing_horizon_bucket:{horizon}")
 
 
-def assert_site_shape(site_dir: Path, report_json: Path) -> None:
+def assert_site_shape(site_dir: Path, report_json: Path, *, standalone: bool = False) -> None:
     expected = ["index.html", "archive.html", "feed.xml", "reports_index.json", report_json.name]
     missing = [name for name in expected if not (site_dir / name).exists()]
     if missing:
@@ -37,6 +78,13 @@ def assert_site_shape(site_dir: Path, report_json: Path) -> None:
     if not report_pages:
         raise RuntimeError("site_missing_report_html")
     report_html = report_pages[0].read_text(encoding="utf-8")
+    if standalone:
+        if "Advisory Research" not in index_html:
+            raise RuntimeError("site_missing_advisory_heading")
+        for heading in ("Sector ETF momentum screen", "Stock watchlist observations"):
+            if heading not in report_html:
+                raise RuntimeError(f"site_missing_research_section:{heading}")
+        return
     for label in ("Long", "Medium", "Short"):
         if label not in index_html or label not in report_html:
             raise RuntimeError(f"site_missing_horizon_label:{label}")
@@ -61,8 +109,13 @@ def run_cross_repo_smoke(
         root = Path(cleanup_tmp.name)
     output_dir = root / "artifacts"
     site_dir = root / "site"
+    parsed_as_of = parse_date(as_of)
+    cache_dir: Path | None = None
+    if not political_events and not political_watchlist:
+        cache_dir = root / "smoke_market_cache"
+        _populate_smoke_market_cache(cache_dir, parsed_as_of)
     result = build_advisory_artifacts(
-        as_of=parse_date(as_of),
+        as_of=parsed_as_of,
         cadence="weekly",
         political_events_path=political_events,
         political_watchlist_path=political_watchlist,
@@ -78,7 +131,7 @@ def run_cross_repo_smoke(
         market_proxy_urls="",
         market_proxy_pool_url="",
         market_use_network=False,
-        market_cache_dir=None,
+        market_cache_dir=cache_dir,
         market_cache_max_age_days=14,
         site_output_dir=site_dir,
         site_url=site_url,
@@ -87,7 +140,7 @@ def run_cross_repo_smoke(
     )
     report = json.loads(result.report_json.read_text(encoding="utf-8"))
     assert_report_shape(report)
-    assert_site_shape(site_dir, result.report_json)
+    assert_site_shape(site_dir, result.report_json, standalone=cache_dir is not None)
     summary = {
         "as_of": result.as_of.isoformat(),
         "report": str(result.report_json),
