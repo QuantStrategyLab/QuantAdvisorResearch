@@ -52,6 +52,18 @@ jobs:
         with:
           path: site
 
+      # A deploy that starts within a second of the upload can list zero artifacts and fail.
+      - name: Wait until the Pages artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACTS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=github-pages
+        run: |
+          for _ in $(seq 12); do
+            [ "$(gh api "$ARTIFACTS" --jq .total_count || echo 0)" -gt 0 ] && exit 0
+            sleep 5
+          done
+          echo "::warning::The artifact was not listed within one minute; the deploy step decides."
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

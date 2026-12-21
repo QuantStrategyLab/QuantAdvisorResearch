@@ -5,9 +5,18 @@ import html
 import json
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from ._site_css import (
+    ARCHIVE_PAGE_CSS,
+    DESK_CSS,
+    INDEX_PAGE_CSS,
+    REPORT_PAGE_CSS,
+    SITE_BASE_CSS,
+    SITE_MEDIA_CSS,
+)
 from .advisory_report import display_number, display_percent, sector_label, theme_label
 from .recommendation_reason import (
     all_scores_below_threshold,
@@ -18,7 +27,16 @@ from .recommendation_reason import (
     ranking_evidence_complete,
     threshold_unmet,
 )
-from .research_render import has_research_sections, render_research_html
+from .research_desk import (
+    data_rows,
+    format_day,
+    format_minute,
+    number_word,
+    render_desk_lead,
+    render_desk_sections,
+    render_method_notes,
+)
+from .research_render import has_research_sections
 from .research_sections import DISCLAIMER
 from .time_contract import is_report_expired
 
@@ -42,6 +60,21 @@ SITE_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect x="15" y="41" width="14" height="7" rx="1.5" fill="#4fb3a7"/>
 </svg>
 """
+
+
+SITE_ASSET_DIR = Path(__file__).with_name("site_assets")
+
+
+def write_site_assets(output: Path) -> list[Path]:
+    """Write the icon, the self-hosted fonts and their licences next to the pages."""
+    icon = output / SITE_ICON_FILENAME
+    icon.write_text(SITE_ICON_SVG, encoding="utf-8")
+    written = [icon]
+    for source in sorted(SITE_ASSET_DIR.iterdir()):
+        target = output / source.name
+        target.write_bytes(source.read_bytes())
+        written.append(target)
+    return written
 
 
 def slug(value: str) -> str:
@@ -85,403 +118,6 @@ def format_candidate_theme_ids(candidate: dict[str, Any]) -> str:
         for theme_id in candidate.get("theme_ids", [])
     ]
     return ", ".join(labels) or "None"
-
-
-SITE_BASE_CSS = """
-    :root {
-      color-scheme: light;
-      --canvas: #f4f5f8;
-      --surface: #ffffff;
-      --surface-2: #f0f2f6;
-      --ink: #111318;
-      --ink-2: #444c5c;
-      --ink-3: #5d6678;
-      --rule: #e4e7ee;
-      --rule-strong: #cdd2dd;
-      --accent: #0058cc;
-      --accent-ink: #ffffff;
-      --accent-soft: #edf4ff;
-      --focus: #0066e6;
-      --ok: #0c6e46;       --ok-bg: #e9f7f0;
-      --warn: #8f5100;     --warn-bg: #fef5e6;
-      --bad: #b02238;      --bad-bg: #fdecef;
-      --unk: #5c6578;      --unk-bg: #eef0f4;
-      --info: #0058cc;     --info-bg: #edf4ff;
-      --shadow-card: 0 1px 2px rgba(17, 19, 24, 0.04), 0 10px 28px -14px rgba(17, 19, 24, 0.09);
-      --serif: "Source Serif 4", "Source Serif Pro", "IBM Plex Serif", Georgia, "Noto Serif SC", "Songti SC", serif;
-      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, sans-serif;
-      --mono: ui-monospace, "SF Mono", "SFMono-Regular", "IBM Plex Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
-      --measure: 72ch;
-      /* Night masthead/footer and calm card surfaces. */
-      --night: #101820;
-      --night-2: #17222c;
-      --night-ink: #f5f2ea;
-      --night-muted: #b9c0c8;
-      --night-line: #2a3540;
-      --night-accent: #c9a86a;
-      --tint: #eef1f5;
-      --tint-2: #e6ebf2;
-      --meter-track: #d5dbe5;
-      --meter-fill: #2f6f5e;
-      --meter-threshold: #8a5a20;
-      --fw-heading: 400;
-      --fw-label: 500;
-    }
-    html[data-theme="dark"] {
-      color-scheme: dark;
-      --canvas: #0a0c11;
-      --surface: #121620;
-      --surface-2: #191f2c;
-      --ink: #f3f5f9;
-      --ink-2: #a8b1c2;
-      --ink-3: #8c96a8;
-      --rule: #212736;
-      --rule-strong: #323b4f;
-      --accent: #6bb0ff;
-      --accent-ink: #0a0c11;
-      --accent-soft: #172235;
-      --focus: #6bb0ff;
-      --ok: #34d399;       --ok-bg: #112b22;
-      --warn: #fbbf24;     --warn-bg: #2b2110;
-      --bad: #fb7185;      --bad-bg: #2f141c;
-      --unk: #97a1b4;      --unk-bg: #1c2230;
-      --info: #6bb0ff;     --info-bg: #172235;
-      --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 30px -16px rgba(0, 0, 0, 0.6);
-      --night: #070b0f;
-      --night-2: #0d141a;
-      --night-ink: #f3f1e9;
-      --night-muted: #a9b2bc;
-      --night-line: #22303a;
-      --night-accent: #d8bd86;
-      --tint: #161d28;
-      --tint-2: #1b2431;
-      --meter-track: #2c3746;
-      --meter-fill: #6fbfa9;
-      --meter-threshold: #e0b26a;
-    }
-    @media (prefers-color-scheme: dark) {
-      html[data-theme="auto"] {
-        color-scheme: dark;
-        --canvas: #0a0c11; --surface: #121620; --surface-2: #191f2c;
-        --ink: #f3f5f9; --ink-2: #a8b1c2; --ink-3: #8c96a8;
-        --rule: #212736; --rule-strong: #323b4f;
-        --accent: #6bb0ff; --accent-ink: #0a0c11; --accent-soft: #172235; --focus: #6bb0ff;
-        --ok: #34d399; --ok-bg: #112b22; --warn: #fbbf24; --warn-bg: #2b2110;
-        --bad: #fb7185; --bad-bg: #2f141c; --unk: #97a1b4; --unk-bg: #1c2230;
-        --info: #6bb0ff; --info-bg: #172235;
-        --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 30px -16px rgba(0, 0, 0, 0.6);
-        --night: #070b0f; --night-2: #0d141a; --night-ink: #f3f1e9;
-        --night-muted: #a9b2bc; --night-line: #22303a; --night-accent: #d8bd86;
-        --tint: #161d28; --tint-2: #1b2431;
-        --meter-track: #2c3746; --meter-fill: #6fbfa9; --meter-threshold: #e0b26a;
-      }
-    }
-
-    /* Locale switching: both strings are emitted; the inactive locale is hidden. */
-
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    html { -webkit-text-size-adjust: 100%; }
-    body {
-      margin: 0; background: var(--canvas); color: var(--ink);
-      font: 15px/1.6 var(--sans); font-feature-settings: "tnum" 1;
-    }
-    a { color: var(--accent); text-underline-offset: 2px; }
-    a:hover { text-decoration-thickness: 2px; }
-    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
-    .skip-link { position: absolute; left: 12px; top: -48px; background: var(--accent); color: var(--accent-ink);
-      padding: 8px 12px; z-index: 10; text-decoration: none; font-weight: 500; }
-    .skip-link:focus { top: 8px; }
-    .num, time, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: .93em; }
-    .wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
-
-    /* Night masthead */
-    header.masthead, header { background: var(--night); color: var(--night-ink); }
-    .utility { background: var(--night); border-bottom: 1px solid var(--night-line); color: var(--night-ink); }
-    .utility .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
-    .brand { display: flex; align-items: center; gap: 10px; color: var(--night-ink); text-decoration: none; }
-    .brand svg { width: 26px; height: 26px; display: block; }
-    .mark-plate { fill: var(--night-accent); } .mark-bar { fill: var(--night); } .mark-bar-accent { fill: var(--night-ink); }
-    .brand-name { font-weight: 500; letter-spacing: .01em; }
-    .brand-sep { width: 1px; height: 18px; background: var(--night-line); }
-    .brand-unit { color: var(--night-muted); font-size: 14px; }
-    .controls { display: flex; gap: 10px; align-items: center; }
-    .seg { display: inline-flex; border: 1px solid var(--night-line); border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .05); padding: 2px; gap: 2px; }
-    .seg button { font: 500 13px/1 var(--sans); color: var(--night-muted); background: transparent; border: 0; border-radius: 999px;
-      padding: 6px 11px; cursor: pointer; min-height: 28px; transition: background 150ms ease, color 150ms ease; }
-    .seg button[aria-pressed="true"] { background: rgba(255, 255, 255, .14); color: var(--night-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
-    .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .primary-nav { background: var(--night-2); border-bottom: 1px solid var(--night-line); }
-    .primary-nav ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
-    .primary-nav a { display: inline-block; padding: 11px 12px; color: var(--night-muted); text-decoration: none; font-size: 14px;
-      border-bottom: 2px solid transparent; }
-    .primary-nav a[aria-current="page"] { color: var(--night-ink); border-bottom-color: var(--night-accent); font-weight: 500; }
-    .primary-nav a:hover { color: var(--night-ink); }
-    .ext { font-size: 11px; color: var(--night-muted); margin-left: 2px; }
-    .research-strip { background: var(--night); border-bottom: 1px solid var(--night-line); color: var(--night-muted); font-size: 12.5px; }
-    .research-strip .wrap { padding-top: 7px; padding-bottom: 7px; display: flex; gap: 14px; flex-wrap: wrap; }
-    .research-strip b { color: var(--night-accent); font-weight: var(--fw-label); letter-spacing: .04em; }
-
-    /* Provenance strip: one quiet dot per source, colour only for stale/failed. */
-    .provenance { background: var(--surface); border-bottom: 1px solid var(--rule); }
-    .provenance .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 8px; padding-bottom: 8px;
-      color: var(--ink-3); font-size: 12.5px; }
-    .prov-window { color: var(--ink-2); font-weight: var(--fw-label); letter-spacing: .04em; }
-    .prov-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; }
-    .prov-item { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); min-width: 0; }
-    .prov-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); opacity: .55; flex: none; }
-    .prov-item[data-state="stale"] { color: var(--warn); }
-    .prov-item[data-state="stale"] .prov-dot { background: var(--warn); opacity: 1; }
-    .prov-item[data-state="failed"] { color: var(--bad); }
-    .prov-item[data-state="failed"] .prov-dot { background: var(--bad); opacity: 1; }
-    .prov-item[data-state="unknown"] .prov-dot { background: transparent; border: 1px solid var(--ink-3); opacity: 1; }
-
-    /* Page sections */
-    main { padding: 28px 0 48px; }
-    .overline { font: 500 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
-    h1 { font: var(--fw-heading) 30px/1.25 var(--serif); margin: 0 0 10px; letter-spacing: -.005em; }
-    h2 { font: var(--fw-heading) 19px/1.35 var(--serif); margin: 0; }
-    h3 { font: var(--fw-heading) 15px/1.4 var(--sans); margin: 0; }
-    strong, b { font-weight: var(--fw-label); }
-    .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow-card); }
-    .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 20px;
-      border-bottom: 1px solid var(--rule); border-radius: 16px 16px 0 0; }
-    .panel-head .aside { color: var(--ink-3); font-size: 13px; }
-    .panel-body { padding: 18px 20px; }
-    .section { margin-top: 22px; }
-    .muted { color: var(--ink-2); }
-    .small { font-size: 13px; }
-    .lead { font-size: 16px; line-height: 1.7; color: var(--ink); max-width: var(--measure); margin: 0; }
-
-    /* Periodical issue line: cadence and report date, plus the issue number when known. */
-    .issue-line { font: 500 12px/1.5 var(--sans); letter-spacing: .06em; color: var(--ink-3);
-      margin: 0 0 8px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-
-    /* Key facts grid */
-    .facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--rule); }
-    .facts div { padding: 12px 20px; border-right: 1px solid var(--rule); }
-    .facts div:last-child { border-right: 0; }
-    .facts dt { font-size: 12px; color: var(--ink-3); letter-spacing: .02em; }
-    .facts dd { margin: 3px 0 0; font-size: 14px; color: var(--ink); }
-
-    /* Status badges: always text + glyph, never colour alone */
-    .badge { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--sans); letter-spacing: .01em;
-      padding: 5px 10px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
-    .facts .badge { white-space: normal; line-height: 1.3; padding-block: 3.2px; min-height: 24px; }
-    .badge::before { content: ""; width: 7px; height: 7px; display: inline-block; flex: none; }
-    .b-ok { color: var(--ok); background: var(--ok-bg); } .b-ok::before { background: currentColor; border-radius: 50%; }
-    .b-warn { color: var(--warn); background: var(--warn-bg); } .b-warn::before { border: 1.5px solid currentColor; transform: rotate(45deg); width: 6px; height: 6px; }
-    .b-bad { color: var(--bad); background: var(--bad-bg); } .b-bad::before { background: currentColor; width: 8px; height: 2px; }
-    .b-unk { color: var(--unk); background: var(--unk-bg); } .b-unk::before { border: 1.5px dashed currentColor; border-radius: 50%; }
-    .b-info { color: var(--info); background: var(--info-bg); } .b-info::before { border: 1.5px solid currentColor; border-radius: 50%; }
-
-    /* Notices */
-    .notice { border: 1px solid var(--rule); border-left: 4px solid var(--unk); background: var(--surface); padding: 12px 16px;
-      border-radius: 2px; margin: 0 0 18px; }
-    .notice p { margin: 0; } .notice p + p { margin-top: 4px; }
-    .notice strong { font-weight: 500; }
-    .n-warn { border-left-color: var(--warn); background: var(--warn-bg); }
-    .n-bad { border-left-color: var(--bad); background: var(--bad-bg); }
-    .n-info { border-left-color: var(--info); background: var(--info-bg); }
-    .n-ok { border-left-color: var(--ok); background: var(--ok-bg); }
-
-    /* Tables */
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-bottom: 1px solid var(--rule); }
-    thead th { font: 500 12px/1.3 var(--sans); color: var(--ink-3); letter-spacing: .04em; background: var(--surface-2); }
-    tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
-    td.num, th.num { text-align: right; white-space: nowrap; }
-    .hz-name { font-weight: 500; }
-    .hz-window { color: var(--ink-3); font-size: 13px; display: block; }
-    .sym { font: 500 13.5px/1 var(--mono); padding: 4px 7px; border: 1px solid var(--rule-strong); border-radius: 3px;
-      display: inline-block; margin: 0 6px 6px 0; color: var(--ink); background: var(--surface-2); }
-    .none { color: var(--ink-2); }
-    .reason { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
-    .gate { color: var(--ink-3); }
-    .footnote { color: var(--ink-3); font-size: 12.5px; padding: 10px 20px 14px; margin: 0; border-top: 1px solid var(--rule); }
-
-    /* Footer: night band matching the masthead. */
-    footer { border-top: 1px solid var(--night-line); background: var(--night); color: var(--night-muted); font-size: 13px; }
-    footer .wrap { padding-top: 22px; padding-bottom: 28px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; }
-    footer p { margin: 0 0 6px; }
-    footer a { color: var(--night-ink); }
-    footer ul { list-style: none; margin: 0; padding: 0; }
-    footer li { margin-bottom: 4px; }
-    .disclaimer { font-size: 13.5px; color: var(--night-muted); max-width: var(--measure); }
-    .disclaimer p { margin: 0 0 8px; }
-    .disclaimer strong { color: var(--night-ink); }
-
-    /* Hover/focus/tap tips replace visible method and threshold paragraphs. */
-    .tip { position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: help; color: var(--ink-2);
-      text-decoration: underline dotted; text-underline-offset: 3px; }
-    .tip-body { display: none; position: absolute; z-index: 30; left: 0; top: calc(100% + 6px); width: max-content;
-      max-width: min(320px, calc(100vw - 32px)); padding: 8px 10px; background: var(--surface); color: var(--ink);
-      border: 1px solid var(--rule-strong); border-radius: 8px; box-shadow: var(--shadow-card);
-      font: 400 12.5px/1.55 var(--sans); text-align: left; white-space: normal; }
-    .tip:hover .tip-body, .tip:focus .tip-body, .tip:focus-within .tip-body, .tip[data-open] .tip-body { display: block; }
-    .tip-body a { color: var(--accent); }
-    .tips { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
-    .tips .tip { font-size: 13px; }
-    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-    /* Collapsible evidence table inside a surface card. */
-    details.evidence { margin-top: 22px; }
-    details.evidence > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between;
-      gap: 12px; padding: 15px 20px; border-bottom: 1px solid var(--rule); border-radius: 16px 16px 0 0; }
-    details.evidence > summary::-webkit-details-marker { display: none; }
-    details.evidence > summary::after { content: "+"; margin-left: auto; color: var(--ink-3); font: 400 18px/1 var(--sans); }
-    details.evidence[open] > summary::after { content: "−"; }
-    details.evidence > summary .panel-title { font: var(--fw-heading) 19px/1.35 var(--serif); color: var(--ink); }
-    details.evidence > summary .aside { color: var(--ink-3); font-size: 12.5px; }
-    details.evidence table { background: var(--surface); }
-    details.evidence tr.row-stale td, details.evidence tr.row-stale th,
-    details.evidence tr.is-stale td, details.evidence tr.is-stale th { color: var(--ink-3); background: var(--surface-2); }
-    details.evidence tr.row-excluded td, details.evidence tr.row-excluded th,
-    details.evidence tr.is-excluded td, details.evidence tr.is-excluded th { color: var(--ink-3); background: var(--surface-2); }
-    details.evidence tr.row-unknown td, details.evidence tr.row-unknown th { color: var(--ink-3); background: var(--surface-2); }
-    details.evidence tr.row-stale .badge, details.evidence tr.row-excluded .badge,
-    details.evidence tr.row-unknown .badge { opacity: 1; }
-
-    /* Archive sidebar. */
-    .side { display: grid; gap: 16px; }
-    .archive-sidebar { padding: 16px 18px; }
-    .archive-sidebar h2 { font-size: 15px; margin-bottom: 8px; }
-    .archive-sidebar ul { list-style: none; margin: 0; padding: 0; }
-    .archive-sidebar li { margin: 6px 0; }
-    .archive-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
-"""
-
-REPORT_PAGE_CSS = """
-    .crumbs { font-size: 13px; color: var(--ink-3); margin: 0 0 14px; }
-    .crumbs a { color: var(--ink-2); }
-    .toc { position: sticky; top: 16px; font-size: 13.5px; }
-    .toc ol { margin: 0; padding: 14px 20px 14px 36px; }
-    .toc li { margin: 4px 0; }
-    .report-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 22px; align-items: start; }
-    /* Horizon cards are separated by fill, never borders. */
-    .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 20px 18px; }
-    .col, .hz-card { border: 0; background: var(--tint); border-radius: 14px; min-width: 0; overflow: visible; }
-    .col:nth-child(2) { background: var(--tint-2); }
-    .col:last-child { border: 0; }
-    .col-head { padding: 16px 16px 8px; border: 0; background: transparent; }
-    .col-head .scoreline { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); }
-    .col-body { padding: 0 16px 14px; }
-    .hz-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .hz-conclusion { margin: 8px 0 0; color: var(--ink-2); font-size: 13.5px; }
-    .hz-themes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-    .theme-tag { display: inline-block; padding: 3px 8px; border-radius: 999px; background: var(--surface);
-      color: var(--ink-2); font-size: 11.5px; line-height: 1.4; }
-    /* Confidence meter: the track uses its own token so it stays visible on tinted cards. */
-    .meter { margin-top: 12px; }
-    .meter-head { display: flex; justify-content: space-between; gap: 8px; font: 500 11.5px/1.4 var(--sans);
-      letter-spacing: .02em; color: var(--ink-3); }
-    .meter-track { position: relative; display: block; height: 6px; margin-top: 5px; border-radius: 999px;
-      background: var(--meter-track); box-shadow: inset 0 0 0 1px var(--rule-strong); }
-    .meter-fill { display: block; height: 100%; width: var(--meter-value, 0%); border-radius: 999px; background: var(--meter-fill); }
-    .meter-threshold { position: absolute; left: var(--meter-threshold, 100%); top: -3px; bottom: -3px; width: 2px;
-      background: var(--meter-threshold); border-radius: 1px; }
-    .meter-threshold::after { content: ""; position: absolute; left: -2px; top: -2px; width: 6px; height: 6px;
-      border-radius: 50%; background: var(--meter-threshold); }
-    /* 12-issue confidence sparkline: plain 2 px strokes, CSS tokens, no animation. */
-    .sparkline { margin: 10px 0 0; min-width: 0; }
-    .sparkline-svg { display: block; width: 100%; max-width: 100%; height: 40px; overflow: visible; }
-    .sparkline-line { fill: none; stroke: var(--meter-fill); stroke-width: 2; }
-    .sparkline-threshold { stroke: var(--meter-threshold); stroke-width: 2; stroke-dasharray: 3 3; }
-    .sparkline-ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px;
-      font: 500 11px/1.4 var(--sans); color: var(--ink-3); }
-    .hz-empty { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--surface); }
-    .hz-empty strong { display: block; font-weight: var(--fw-label); color: var(--ink); }
-    .hz-empty .hz-empty-note { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
-    .pick { padding: 12px 0; border: 0; box-shadow: inset 0 1px 0 var(--rule); }
-    .pick:first-child { box-shadow: none; }
-    .pick:last-child { border: 0; }
-    .pick-head { display: flex; align-items: baseline; gap: 10px; }
-    .rank { font: 500 12px/1 var(--mono); color: var(--ink-3); }
-    .pick-sym { font: var(--fw-label) 16px/1.2 var(--mono); }
-    .pick-name { color: var(--ink-2); font-size: 13.5px; margin: 2px 0 8px; }
-    .pick dl { margin: 0; }
-    .pick dt { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
-    .pick dd { margin: 2px 0 0; font-size: 14px; }
-    .srclang { display: inline-block; font-size: 11.5px; color: var(--ink-3); border: 1px solid var(--rule); border-radius: 2px;
-      padding: 1px 5px; margin-bottom: 4px; }
-    .empty-col { color: var(--ink-2); padding: 16px 0; margin: 0; }
-    .status-cell { white-space: nowrap; }
-    code, .code { font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); word-break: break-word; }
-    .src-url { font-family: var(--mono); font-size: 13px; word-break: break-all; }
-    .legend { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--rule); align-items: center; }
-    .theme-candidates, .theme-momentum, .recommendation-section, .recommendation, .monitor-note, .horizon-note { display: none; }
-"""
-
-INDEX_PAGE_CSS = """
-    .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
-    .actions { display: flex; gap: 12px; align-items: center; padding: 14px 20px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
-    .btn { display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: var(--accent-ink);
-      text-decoration: none; padding: 9px 14px; border-radius: 3px; font-weight: 500; font-size: 14px; min-height: 40px; }
-    .btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--rule-strong); }
-    .recent table td { padding: 10px 16px; }
-    .recent a.rowlink { text-decoration: none; color: var(--ink); font-family: var(--mono); }
-    .recent a.rowlink:hover { text-decoration: underline; }
-    .check-summary { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-"""
-
-ARCHIVE_PAGE_CSS = """
-    .month { margin-top: 22px; }
-    .month h2 { display: flex; align-items: baseline; gap: 10px; }
-    .month h2 .count { font: 500 13px/1 var(--sans); color: var(--ink-3); }
-    .arch td { font-size: 14px; }
-    .hz-mini { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
-    .hz-mini > span:nth-child(odd) { color: var(--ink-3); }
-"""
-
-# Emitted after the page CSS: at equal specificity these overrides would otherwise lose.
-SITE_MEDIA_CSS = """
-    /* Responsive */
-    @media (max-width: 960px) {
-      .home-grid, .report-grid { grid-template-columns: minmax(0, 1fr); }
-      .archive-layout { grid-template-columns: minmax(0, 1fr); }
-      .toc { position: static; }
-      .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .facts div { border-bottom: 1px solid var(--rule); }
-      /* An odd last cell spans the row instead of leaving half of it empty. */
-      .facts div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    }
-    @media (max-width: 640px) {
-      body { font-size: 15px; }
-      .wrap { padding: 0 16px; }
-      h1 { font-size: 24px; }
-      /* One row on phones: the mark stays, the name is kept for screen readers only. */
-      .utility .wrap { min-height: 52px; gap: 10px; }
-      .brand-unit, .brand-sep { display: none; }
-      .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-      .controls { gap: 6px; }
-      .seg button { padding: 6px 9px; }
-      .primary-nav ul { overflow-x: auto; }
-      .primary-nav a { padding: 11px 10px; }
-      .panel-head, .panel-body { padding-left: 16px; padding-right: 16px; }
-      .panel-head { flex-direction: column; align-items: flex-start; gap: 4px; }
-      .facts div { padding: 10px 16px; }
-      .cols { grid-template-columns: minmax(0, 1fr); }
-      .cols { gap: 10px; padding: 12px 16px 16px; }
-      .col { border: 0; }
-      .tip-body { left: auto; right: 0; max-width: calc(100vw - 32px); }
-      .toc { display: none; }
-      /* Tables become stacked label/value rows; no horizontal scrolling */
-      table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-      table.stack, table.stack tbody, table.stack tr, table.stack td, table.stack th { display: block; width: 100%; }
-      table.stack tr { border-bottom: 1px solid var(--rule); padding: 8px 0; }
-      table.stack tbody tr:last-child { border-bottom: 0; }
-      table.stack td, table.stack th { border: 0; padding: 4px 16px; text-align: left; }
-      table.stack td[data-h]::before { content: attr(data-h); display: block; font-size: 11.5px; color: var(--ink-3); letter-spacing: .03em; }
-      td.num { text-align: left; }
-      footer .wrap { grid-template-columns: minmax(0, 1fr); }
-      .actions .btn { width: 100%; justify-content: center; }
-    }
-    @media print {
-      .utility .controls, .primary-nav, .skip-link, .toc { display: none; }
-      body { background: #fff; }
-    }
-    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-"""
 
 
 METHOD_DOC_URL = (
@@ -531,21 +167,35 @@ SITE_SCRIPT_JS = """
   var theme = store("qar.theme") || "auto";
   if (["auto", "light", "dark"].indexOf(theme) < 0) theme = "auto";
 
+  var order = ["auto", "light", "dark"];
   function apply() {
+    var next = order[(order.indexOf(theme) + 1) % order.length];
     root.setAttribute("data-theme", theme);
-    document.querySelectorAll("[data-set-theme]").forEach(function (b) {
-      b.setAttribute("aria-pressed", String(b.getAttribute("data-set-theme") === theme));
+    document.querySelectorAll(".theme-toggle").forEach(function (b) {
+      b.hidden = false;
+      b.setAttribute("aria-label", "Colour theme: " + theme + ". Switch to " + next + ".");
+      b.title = "Colour theme: " + theme;
     });
   }
   document.addEventListener("click", function (ev) {
-    var b = ev.target.closest("[data-set-theme]");
-    if (!b) return;
-    theme = b.getAttribute("data-set-theme");
+    if (!ev.target.closest(".theme-toggle")) return;
+    theme = order[(order.indexOf(theme) + 1) % order.length];
     store("qar.theme", theme);
     apply();
   });
   apply();
-  document.querySelectorAll(".controls[hidden]").forEach(function (c) { c.hidden = false; });
+
+  /* Stock cases are readable without scripting; here each one folds under its row. */
+  document.querySelectorAll(".stocks button[aria-controls]").forEach(function (b) {
+    var row = document.getElementById(b.getAttribute("aria-controls"));
+    if (!row) return;
+    function show(open) {
+      row.hidden = !open;
+      b.setAttribute("aria-expanded", String(open));
+    }
+    show(false);
+    b.addEventListener("click", function () { show(row.hidden); });
+  });
 
   /* Tips open on hover/focus in CSS; a tap toggles the same state here. */
   document.addEventListener("click", function (ev) {
@@ -595,7 +245,11 @@ SITE_SCRIPT_JS = """
 })();
 """
 
-_PAGE_CSS = {"latest": INDEX_PAGE_CSS, "archive": ARCHIVE_PAGE_CSS, "": REPORT_PAGE_CSS}
+_PAGE_CSS = {
+    "latest": INDEX_PAGE_CSS + DESK_CSS,
+    "archive": ARCHIVE_PAGE_CSS,
+    "": REPORT_PAGE_CSS + DESK_CSS,
+}
 
 
 def _t(text: Any) -> str:
@@ -798,6 +452,16 @@ def render_issue_masthead(report: dict[str, Any], *, reports: list[dict[str, Any
     if not parts:
         return ""
     return f'<p class="issue-line">{html.escape(" · ".join(parts))}</p>'
+
+
+def _issue_block(report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None) -> str:
+    """Nameplate text: which issue this is and until when it stands."""
+    expires = str(report.get("expires_at") or "").strip()
+    if not expires:
+        return render_issue_masthead(report, reports=reports) + "<p>Expiry not recorded</p>"
+    # The script reads the expiry from this marker, so every page about one issue must carry it.
+    marker = f'<span data-expires="{html.escape(expires, quote=True)}"></span>'
+    return f"{render_issue_masthead(report, reports=reports)}<p>Valid until {_t(format_minute(expires))}{marker}</p>"
 
 
 def _trend_history(
@@ -1038,17 +702,6 @@ def _theme_cell(report: dict[str, Any]) -> str:
     if text == "None":
         return _t("None")
     return html.escape(text)
-
-
-def render_site_mark() -> str:
-    return (
-        '<svg class="site-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'
-        '<rect class="mark-plate" x="4" y="4" width="56" height="56" rx="12"></rect>'
-        '<rect class="mark-bar" x="15" y="17" width="34" height="7" rx="1.5"></rect>'
-        '<rect class="mark-bar" x="15" y="29" width="24" height="7" rx="1.5"></rect>'
-        '<rect class="mark-bar-accent" x="15" y="41" width="14" height="7" rx="1.5"></rect>'
-        '</svg>'
-    )
 
 
 def horizon_pick_score(pick: dict[str, Any], horizon: str) -> float:
@@ -1302,7 +955,7 @@ def render_final_decisions_html(
             f"""
             <section class="col hz-card" aria-labelledby="h-{horizon}">
               <div class="col-head"><div class="hz-head"><h3 id="h-{horizon}">{_t(en_label)}
-                <span class="hz-window" style="display:inline">· {_t(en_window)}</span></h3></div>
+                <span class="hz-window">{_t(en_window)}</span></h3></div>
                 <p class="hz-conclusion">{conclusion}</p>{scoreline}
                 {_confidence_meter(horizon, summary)}
                 {render_confidence_sparkline(report, horizon, reports=reports)}
@@ -1406,6 +1059,7 @@ def _page_chrome(
     body: str,
     crumbs: str = "",
     provenance: str = "",
+    issue: str = "",
 ) -> str:
     latest_attr = ' aria-current="page"' if current == "latest" else ""
     archive_attr = ' aria-current="page"' if current == "archive" else ""
@@ -1414,8 +1068,7 @@ def _page_chrome(
         f'<li><a href="index.html"{latest_attr}>{_t("Latest")}</a></li>',
         f'<li><a href="archive.html"{archive_attr}>{_t("Archive")}</a></li>',
         (
-            f'<li><a href="{html.escape(METHOD_DOC_URL, quote=True)}"><span>Method</span>'
-            '<span class="ext" aria-hidden="true">↗</span></a></li>'
+            f'<li><a href="{html.escape(METHOD_DOC_URL, quote=True)}">Method</a></li>'
         ),
         f'<li><a href="feed.xml"{rss_attr}>RSS</a></li>',
     ]
@@ -1432,23 +1085,14 @@ def _page_chrome(
 <body>
 <a class="skip-link" href="#content">{_t("Skip to content")}</a>
 <header class="masthead">
-  <div class="utility"><div class="wrap">
-    <a class="brand" href="index.html">
-      {render_site_mark()}
-      <span class="brand-name">QuantStrategyLab</span><span class="brand-sep"></span>
-      <span class="brand-unit">{_t("Advisory Research")}</span>
-    </a>
-    <div class="controls" hidden>
-      <div class="seg" role="group" aria-label="Colour theme">
-        <button type="button" data-set-theme="auto" aria-pressed="false">{_t("Auto")}</button><button type="button" data-set-theme="light" aria-pressed="false">{_t("Light")}</button><button type="button" data-set-theme="dark" aria-pressed="false">{_t("Dark")}</button>
-      </div>
-    </div>
-  </div></div>
-  <nav class="primary-nav" aria-label="Site navigation"><div class="wrap"><ul>{''.join(links)}</ul></div></nav>
-  <div class="research-strip"><div class="wrap">
-    <span><b>{_t("RESEARCH ONLY")}</b></span>
-    <span>{_t("Non-personalised model research output. Not investment advice. No trading or account services.")}</span>
-  </div></div>
+  <div class="wrap">
+    <div class="nameplate"><a class="brand" href="index.html">{_t("Advisory Research")}</a>
+      <div class="issue">{issue}</div></div>
+    <nav class="primary-nav" aria-label="Site navigation"><ul>{''.join(links)}</ul>
+      <p class="research-only">{_t("Research only. Not investment advice.")}</p>
+      <button type="button" class="theme-toggle" hidden aria-label="Colour theme"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle class="disc" cx="8" cy="8" r="6"></circle><path class="half" d="M8 2a6 6 0 0 0 0 12z"></path></svg></button>
+    </nav>
+  </div>
   {provenance}
 </header>
 <main id="content" tabindex="-1"><div class="wrap">
@@ -1465,7 +1109,7 @@ def _page_chrome(
     <li><a href="archive.html">{_t("Archive")}</a></li>
     <li><a href="{METHOD_DOC_URL}">Method (system design document)</a></li>
     <li><a href="feed.xml">{_t("RSS feed")}</a></li>
-    <li><a href="{MAIN_SITE_URL}">{_t("QuantStrategyLab Home")}</a></li>
+    <li><a href="{MAIN_SITE_URL}">QuantStrategyLab</a></li>
   </ul>
 </div></footer>
 <script>{SITE_SCRIPT_JS}</script>
@@ -1619,6 +1263,43 @@ def _method_disclaimer_section() -> str:
     """
 
 
+def _report_toc(report: dict[str, Any]) -> str:
+    toc_items = [
+        ("summary", _t("Summary")),
+        ("conclusions", _t("Final conclusions by horizon")),
+    ]
+    if isinstance(report.get("input_checks"), list) or _recorded_input_blockers(report):
+        toc_items.append(("inputs", _t("Input status")))
+    if isinstance(report.get("sources"), list):
+        toc_items.append(("sources", _t("Source links")))
+    toc_items.append(("disclaimer-sec", _t("Method and disclaimer")))
+    return "".join(f'<li><a href="#{anchor}">{label}</a></li>' for anchor, label in toc_items)
+
+
+def _research_issue_body(report: dict[str, Any], *, published_at: str | None) -> str:
+    """Permanent copy of a research issue: the desk plus method, inputs and sources."""
+    sections = report["research_sections"]
+    return (
+        render_desk_lead(report, _verdicts(report, gaps_anchor="inputs"))
+        + render_desk_sections(sections)
+        + f'<section class="desk desk-notes">{_data_notes(report, with_checks=False)}'
+        + f"{render_method_notes(sections, published_at=published_at)}</section>"
+        + _input_checks_section(report)
+        + _sources_section(report)
+        + _method_disclaimer_section()
+    )
+
+
+def _research_index_body(report: dict[str, Any], recent_reports: list[dict[str, Any]]) -> str:
+    full_issue = html.escape(report_filename(report), quote=True)
+    return (
+        render_desk_lead(report, _verdicts(report))
+        + render_desk_sections(report["research_sections"])
+        + f'<section class="desk desk-notes">{_data_notes(report)}{_past_issues(recent_reports)}</section>'
+        + f'<p><a href="{full_issue}">Permanent copy of this issue, with method and input records</a></p>'
+    )
+
+
 def render_report_html(
     report: dict[str, Any],
     *,
@@ -1637,11 +1318,9 @@ def render_report_html(
     )
     expires_text = str(report.get("expires_at") or "").strip()
     if expires_text:
-        expires_attr = html.escape(expires_text, quote=True)
         expires_day = expires_text[:10]
         status = (
-            f'<span data-expires="{expires_attr}"></span>'
-            + _status_badge("b-ok", "Current", " data-when-current hidden")
+            _status_badge("b-ok", "Current", " data-when-current hidden")
             + _status_badge("b-warn", "Expired", " data-when-expired hidden")
             + f'<noscript>{_status_badge("b-unk", "See validity")}</noscript>'
         )
@@ -1659,34 +1338,26 @@ def render_report_html(
             f'<p>{_t("This report does not record an expiry time, input checks or a source list. Their absence does not mean inputs were complete or that the report is still current.")}</p>'
             '</div>'
         )
-    toc_items = [
-        ("summary", _t("Summary")),
-        ("conclusions", _t("Final conclusions by horizon")),
-    ]
-    if isinstance(report.get("input_checks"), list) or _recorded_input_blockers(report):
-        toc_items.append(("inputs", _t("Input status")))
-    if isinstance(report.get("sources"), list):
-        toc_items.append(("sources", _t("Source links")))
-    toc_items.append(("disclaimer-sec", _t("Method and disclaimer")))
-    toc = "".join(f'<li><a href="#{anchor}">{label}</a></li>' for anchor, label in toc_items)
+    toc = _report_toc(report)
     contract_version = str(
         report.get("contract_version") or f"model_recommendations.v{report.get('schema_version', '')}"
     )
-    research = has_research_sections(report)
-    summary_lead = (
-        html.escape("Research screens only. " + DISCLAIMER + ".") if research else render_report_lead(report)
-    )
-    empty_conclusion = "" if research else render_index_empty_conclusion(report)
-    conclusions_html = (
-        render_research_html(report, published_at=published_at)
-        if research
-        else render_final_decisions_html(report, reports=reports)
-    )
+    if has_research_sections(report):
+        return _page_chrome(
+            title=title,
+            current="",
+            crumbs=crumbs,
+            issue=_issue_block(report, reports=reports),
+            body=banner + _research_issue_body(report, published_at=published_at),
+        )
+    summary_lead = render_report_lead(report)
+    empty_conclusion = render_index_empty_conclusion(report)
+    conclusions_html = render_final_decisions_html(report, reports=reports)
     summary_panel = f"""
         <section class="panel" id="summary" aria-labelledby="summary-h">
-          <div class="panel-head" style="border-bottom:0"><h2 id="summary-h">{_t("Summary")}</h2>
+          <div class="panel-head"><h2 id="summary-h">{_t("Summary")}</h2>
             <span class="aside mono">{html.escape(contract_version)}</span></div>
-          <div class="panel-body" style="padding-top:0"><p class="lead">{summary_lead}</p></div>
+          <div class="panel-body"><p class="lead">{summary_lead}</p></div>
           {empty_conclusion}
           {_facts_strip(report, status_html=status)}
         </section>
@@ -1694,7 +1365,7 @@ def render_report_html(
     body = f"""<div class="report-grid">
       <div class="side">
         <nav class="panel toc" aria-label="On this page">
-          <div class="panel-head"><h2 style="font-size:15px">{_t("On this page")}</h2></div>
+          <div class="panel-head"><h2>{_t("On this page")}</h2></div>
           <ol>{toc}</ol></nav>
         <aside class="panel archive-sidebar" aria-labelledby="archive-side-h">
           <h2 id="archive-side-h">{_t("Archive")}</h2>
@@ -1705,9 +1376,7 @@ def render_report_html(
         </aside>
       </div>
       <article>
-        {render_issue_masthead(report, reports=reports)}
-        <p class="overline">{_cadence_html(report)} {_t("research review")}</p>
-        <h1>{_t(f"Advisory Research — {cadence_en} Review")}</h1>
+        <h1>{_t(f"{cadence_en} review, {format_day(as_of)}")}</h1>
         {banner}
         {summary_panel}
         {conclusions_html}
@@ -1721,7 +1390,68 @@ def render_report_html(
         body=body,
         crumbs=crumbs,
         provenance=_provenance_strip(report),
+        issue=_issue_block(report, reports=reports),
     )
+
+
+def _input_gap_counts(report: dict[str, Any]) -> tuple[int, int]:
+    checks = report.get("input_checks")
+    items = [item for item in checks if isinstance(item, dict)] if isinstance(checks, list) else []
+    return sum(item.get("status") in {"missing", "invalid", "stale"} for item in items), len(items)
+
+
+def _verdicts(report: dict[str, Any], *, gaps_anchor: str = "data") -> str:
+    """Published conclusions by horizon, next to the lead of a research issue."""
+    summary = _horizon_summary(report)
+    rows = []
+    for horizon, _label, _window in HORIZON_COLUMNS:
+        label, window = _HORIZON_LABELS[horizon]
+        symbols = displayed_horizon_symbols(report, horizon)
+        conclusion = "".join(_sym(symbol) for symbol in symbols) or _t("None this issue")
+        score = _horizon_summary_cell(report, horizon, summary) if summary is not None else ""
+        score_html = f"<small>Top score {score}</small>" if score else ""
+        rows.append(f"<div><dt>{_t(label)}<small>{_t(window)}</small></dt><dd>{conclusion}{score_html}</dd></div>")
+    gaps, total = _input_gap_counts(report)
+    gap_html = ""
+    if gaps:
+        text = f"{number_word(gaps).capitalize()} of {number_word(total)} inputs {'is' if gaps == 1 else 'are'} missing or stale."
+        gap_html = f' <a href="#{gaps_anchor}">{_t(text)}</a>'
+    return (
+        '<aside class="verdicts" aria-labelledby="verdicts-h"><h2 id="verdicts-h">Conclusions by horizon</h2>'
+        f'<dl>{"".join(rows)}</dl><p>Passing the score gate is not enough on its own.{gap_html}</p></aside>'
+    )
+
+
+def _data_notes(report: dict[str, Any], *, with_checks: bool = True) -> str:
+    rows = data_rows(report["research_sections"])
+    checks = report.get("input_checks")
+    for item in checks if with_checks and isinstance(checks, list) else []:
+        # An unknown check name may be an internal identifier and is never echoed.
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status", "unknown"))
+        label = _CHECK_NAME_PAIRS.get(str(item.get("name")), "Other input")
+        value = _STATUS_BADGES.get(status, _STATUS_BADGES["unknown"])[1]
+        rows.append((label, value, status in {"missing", "invalid", "stale"}))
+    body = "".join(
+        f'<li><span>{_t(label)}</span><span{" class=neg" if gap else ""}>{_t(value)}</span></li>'
+        for label, value, gap in rows
+    )
+    return f'<div id="data"><h2>Data behind this issue</h2><ul class="rows">{body}</ul></div>'
+
+
+def _past_issues(reports: list[dict[str, Any]]) -> str:
+    rows = []
+    for report in reports:
+        as_of = str(report.get("as_of", ""))
+        count = len(_published_picks(report))
+        picks = "No picks" if count == 0 else "1 pick" if count == 1 else f"{count} picks"
+        rows.append(
+            f'<li><a href="{html.escape(report_filename(report), quote=True)}">'
+            f'<time datetime="{html.escape(as_of, quote=True)}">{_t(format_day(as_of))}</time></a><span>{picks}</span></li>'
+        )
+    rows.append('<li><a href="archive.html"><b>All issues</b></a></li>')
+    return f'<div><h2>Past issues</h2><ul class="rows">{"".join(rows)}</ul></div>'
 
 
 def horizon_summary_symbols(report: dict[str, Any], horizon: str) -> list[str]:
@@ -1761,6 +1491,8 @@ def render_symbol_tags(symbols: list[str], *, empty_label: str = "None") -> str:
 
 
 def render_horizon_snapshot(report: dict[str, Any], *, linked: bool = False) -> str:
+    if not any(symbols for *_, symbols in format_horizon_summary(report)):
+        return _not_recorded("None on any horizon")
     href = html.escape(report_filename(report), quote=True)
     cells = []
     for horizon, _label, _window, symbols in format_horizon_summary(report):
@@ -1910,6 +1642,15 @@ def _recent_table(reports: list[dict[str, Any]]) -> str:
     )
 
 
+def _no_reports_panel() -> str:
+    return (
+        '<section class="panel" aria-labelledby="latest-h">'
+        f'<div class="panel-head"><h2 id="latest-h">{_t("No reports published yet")}</h2></div>'
+        f'<div class="panel-body"><p class="muted" style="margin:0">{_t("Research reports will appear here once published. There are no conclusions, dates or input statuses to show.")}</p></div>'
+        "</section>"
+    )
+
+
 def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None = None) -> str:
     sorted_reports = sorted(reports, key=lambda item: item["as_of"], reverse=True)
     reference_now = now or dt.datetime.now(dt.UTC)
@@ -1918,12 +1659,7 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
         latest = sorted_reports[0]
     banner = ""
     if latest is None:
-        main = (
-            '<section class="panel" aria-labelledby="latest-h">'
-            f'<div class="panel-head"><h2 id="latest-h">{_t("No reports published yet")}</h2></div>'
-            f'<div class="panel-body"><p class="muted" style="margin:0">{_t("Research reports will appear here once published. There are no conclusions, dates or input statuses to show.")}</p></div>'
-            "</section>"
-        )
+        main = _no_reports_panel()
     else:
         latest_filename = report_filename(latest)
         expired = is_report_expired(latest, now=reference_now)
@@ -1933,8 +1669,7 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
             live, gone = ("", " hidden") if not expired else (" hidden", "")
             expires_day = expires_text[:10]
             status = (
-                f'<span data-expires="{html.escape(expires_text, quote=True)}"></span>'
-                + _status_badge("b-ok", "Current", f" data-when-current{live}")
+                _status_badge("b-ok", "Current", f" data-when-current{live}")
                 + _status_badge("b-warn", "Expired", f" data-when-expired{gone}")
             )
             overline = (
@@ -1953,37 +1688,44 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
         as_of = str(latest.get("as_of", ""))
         main = f"""
         <section class="panel" id="latest" aria-labelledby="latest-h">
-          <div class="panel-head" style="border-bottom:0;padding-bottom:6px"><div>
+          <div class="panel-head"><div>
             <p class="overline">{overline}</p>
-            <h2 id="latest-h" style="font-size:22px">{_cadence_html(latest)} {_t("research review")} · <time datetime="{html.escape(as_of, quote=True)}">{html.escape(as_of)}</time></h2>
+            <h2 id="latest-h">{_cadence_html(latest)} review, <time datetime="{html.escape(as_of, quote=True)}">{html.escape(format_day(as_of))}</time></h2>
           </div></div>
           {_facts_strip(latest, status_html=status)}
           {render_index_horizons(latest)}
           {render_index_empty_conclusion(latest)}
-          <div class="panel-body" style="border-top:1px solid var(--rule)">{_check_summary(latest)}</div>
-          <div class="actions"><a class="btn" href="{html.escape(latest_filename, quote=True)}">{_t("Read full report")} →</a>
+          <div class="panel-body">{_check_summary(latest)}</div>
+          <div class="actions"><a class="btn" href="{html.escape(latest_filename, quote=True)}">{_t("Read full report")}</a>
             <span class="small muted">{_t("Includes rationale, risks and input evidence")}</span></div>
         </section>
         """
     recent_reports = [item for item in sorted_reports if item is not latest][:INDEX_HISTORY_LIMIT]
+    issue = _issue_block(latest, reports=sorted_reports) if latest is not None else ""
+    if latest is not None and has_research_sections(latest):
+        return _page_chrome(
+            title="Advisory Research",
+            current="latest",
+            issue=issue,
+            body=banner + _research_index_body(latest, recent_reports),
+        )
     aside = f"""
       <aside class="panel recent" aria-labelledby="recent-h">
         <div class="panel-head"><h2 id="recent-h">{_t("Recent reports")}</h2></div>
         {_recent_table(recent_reports)}
-        <div class="actions"><a class="btn btn-ghost" href="archive.html">{_t("View full archive")} →</a></div>
+        <div class="actions"><a class="btn btn-ghost" href="archive.html">{_t("View full archive")}</a></div>
       </aside>
     """
     intro = (
-        (render_issue_masthead(latest, reports=sorted_reports) if latest is not None else "")
-        + f'<p class="overline">{_t("Research briefing")}</p>'
-        f'<h1>{_t("Advisory Research")}</h1>'
-        f'<p class="lead muted" style="margin-bottom:22px">{_t("Theme momentum, market confirmation and policy/news evidence, organised into research conclusions by horizon. All conclusions are non-personalised research output.")}</p>'
+        f'<h1>{_t("Research conclusions by horizon")}</h1>'
+        f'<p class="lead muted">{_t("Theme momentum, market confirmation and policy/news evidence, organised into research conclusions by horizon. All conclusions are non-personalised research output.")}</p>'
     )
     body = intro + banner + f'<div class="home-grid">{main}{aside}</div>'
     return _page_chrome(
         title="Advisory Research",
         current="latest",
         body=body,
+        issue=issue,
         provenance=_provenance_strip(latest) if latest is not None else "",
     )
 
@@ -2009,7 +1751,7 @@ def render_archive_card(report: dict[str, Any]) -> str:
     return (
         f'<tr class="archive-card"><td data-h="Date">'
         f'<a class="mono" href="{html.escape(filename, quote=True)}">'
-        f'<time datetime="{html.escape(as_of, quote=True)}">{html.escape(as_of)}</time></a></td>'
+        f'<time datetime="{html.escape(as_of, quote=True)}">{html.escape(format_day(as_of))}</time></a></td>'
         f'<td data-h="Cadence">{_cadence_html(report)}</td>'
         f'<td data-h="Main signals">{_theme_cell(report)}</td>'
         f'<td data-h="Recommended symbols">{symbols_html}</td>'
@@ -2032,9 +1774,8 @@ def _archive_sidebar() -> str:
 def render_archive_html(reports: list[dict[str, Any]]) -> str:
     sorted_reports = sorted(reports, key=lambda item: item["as_of"], reverse=True)
     intro = (
-        f'<p class="overline">{_t("All published reports")}</p>'
         f'<h1>{_t("Archive")}</h1>'
-        f'<p class="lead muted" style="margin-bottom:6px">{_t("All published reports by month, newest first. Months without reports are not shown.")}</p>'
+        f'<p class="lead muted">{_t("All published reports by month, newest first. Months without reports are not shown.")}</p>'
     )
     if not sorted_reports:
         body = intro + (
@@ -2070,7 +1811,7 @@ def render_archive_html(reports: list[dict[str, Any]]) -> str:
             f'<section class="month" aria-labelledby="m-{anchor}">'
             f'<h2 id="m-{anchor}">{month_title} '
             f'<span class="count">{_t(count_en)}</span></h2>'
-            '<div class="panel section" style="margin-top:10px"><table class="stack arch"><thead><tr>'
+            '<div class="panel"><table class="stack arch"><thead><tr>'
             f'<th scope="col">{_t("Date")}</th><th scope="col">{_t("Cadence")}</th>'
             f'<th scope="col">{_t("Main signals")}</th>'
             f'<th scope="col">{_t("Recommended symbols")}</th>'
@@ -2087,7 +1828,6 @@ def render_archive_html(reports: list[dict[str, Any]]) -> str:
         title="Archive - Advisory Research",
         current="archive",
         body=body,
-        provenance=_provenance_strip(sorted_reports[0]) if sorted_reports else "",
     )
 
 

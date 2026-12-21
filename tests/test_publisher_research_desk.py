@@ -42,8 +42,7 @@ def test_every_page_has_research_only_strip_and_footer_disclaimer() -> None:
         render_archive_html([]),
     ]
     for page in pages:
-        assert "RESEARCH ONLY" in page
-        assert "RESEARCH ONLY" in page
+        assert "Research only. Not investment advice." in page
         assert 'id="disclaimer"' in page
         assert "Disclaimer" in page
 
@@ -538,7 +537,7 @@ def test_f1_unverified_zero_pick_report_shows_same_warning_as_index() -> None:
         summary = report_page.split('id="summary"', 1)[1].split('id="conclusions"', 1)[0]
         assert notice in summary, name
         assert report_page.split('id="conclusions"', 1)[1].count("No recommendation this period") == 3, name
-        assert "RESEARCH ONLY" in report_page and "RESEARCH ONLY" in report_page, name
+        assert "Research only. Not investment advice." in report_page, name
         assert report == before, name
 
 
