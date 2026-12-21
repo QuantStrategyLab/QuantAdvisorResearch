@@ -81,9 +81,9 @@ def assert_site_shape(site_dir: Path, report_json: Path, *, standalone: bool = F
     if standalone:
         if "Advisory Research" not in index_html:
             raise RuntimeError("site_missing_advisory_heading")
-        for heading in ("Sector ETF momentum screen", "Stock watchlist observations"):
-            if heading not in report_html:
-                raise RuntimeError(f"site_missing_research_section:{heading}")
+        for section_id in ("etf_section", "stock_section"):
+            if f'id="{section_id}"' not in report_html:
+                raise RuntimeError(f"site_missing_research_section:{section_id}")
         return
     for label in ("Long", "Medium", "Short"):
         if label not in index_html or label not in report_html:
