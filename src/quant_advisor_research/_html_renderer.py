@@ -457,8 +457,11 @@ def render_issue_masthead(report: dict[str, Any], *, reports: list[dict[str, Any
 def _issue_block(report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None) -> str:
     """Nameplate text: which issue this is and until when it stands."""
     expires = str(report.get("expires_at") or "").strip()
-    validity = f"<p>Valid until {_t(format_minute(expires))}</p>" if expires else "<p>Expiry not recorded</p>"
-    return render_issue_masthead(report, reports=reports) + validity
+    if not expires:
+        return render_issue_masthead(report, reports=reports) + "<p>Expiry not recorded</p>"
+    # The script reads the expiry from this marker, so every page about one issue must carry it.
+    marker = f'<span data-expires="{html.escape(expires, quote=True)}"></span>'
+    return f"{render_issue_masthead(report, reports=reports)}<p>Valid until {_t(format_minute(expires))}{marker}</p>"
 
 
 def _trend_history(
@@ -1315,11 +1318,9 @@ def render_report_html(
     )
     expires_text = str(report.get("expires_at") or "").strip()
     if expires_text:
-        expires_attr = html.escape(expires_text, quote=True)
         expires_day = expires_text[:10]
         status = (
-            f'<span data-expires="{expires_attr}"></span>'
-            + _status_badge("b-ok", "Current", " data-when-current hidden")
+            _status_badge("b-ok", "Current", " data-when-current hidden")
             + _status_badge("b-warn", "Expired", " data-when-expired hidden")
             + f'<noscript>{_status_badge("b-unk", "See validity")}</noscript>'
         )
@@ -1668,8 +1669,7 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
             live, gone = ("", " hidden") if not expired else (" hidden", "")
             expires_day = expires_text[:10]
             status = (
-                f'<span data-expires="{html.escape(expires_text, quote=True)}"></span>'
-                + _status_badge("b-ok", "Current", f" data-when-current{live}")
+                _status_badge("b-ok", "Current", f" data-when-current{live}")
                 + _status_badge("b-warn", "Expired", f" data-when-expired{gone}")
             )
             overline = (

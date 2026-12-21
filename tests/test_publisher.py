@@ -68,7 +68,7 @@ def test_publish_reports_writes_site_files(tmp_path: Path) -> None:
     assert "favicon.svg" in filenames
     # The stylesheet's fonts and their licences ship with the pages.
     for name in ("libre-franklin", "source-serif-4"):
-        assert f"{name}.woff2" in filenames and f"{name}-OFL.txt" in filenames
+        assert f"{name}.woff2" in filenames and f"{name}-ofl.txt" in filenames
     assert "archive.html" in filenames
     assert "reports_index.json" in filenames
     assert "2026-05-30-weekly-model-recommendations.html" in filenames
