@@ -160,6 +160,15 @@ def test_research_index_keeps_the_expired_notice() -> None:
     assert "No current report is available." in page
 
 
+def test_every_issue_page_carries_one_expiry_marker_for_the_script() -> None:
+    # Without the marker the script never reveals the expired notice on a page already open or published.
+    for report in (_research_report(), build_sample_report()):
+        report["expires_at"] = "2026-11-07T06:00:00Z"
+        for page in (render_index_html([report]), render_report_html(report)):
+            assert page.count('<span data-expires="2026-11-07T06:00:00Z"></span>') == 1
+            assert "data-when-expired" in page.split("<script>")[0]
+
+
 def test_unknown_input_names_are_not_echoed_in_the_data_notes() -> None:
     report = _research_report()
     report["input_checks"] = [{"name": "private-input", "detail": "x", "status": "missing", "as_of": None}]
