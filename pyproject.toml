@@ -12,7 +12,7 @@ dependencies = []
 license = { text = "MIT" }
 
 [project.optional-dependencies]
-test = ["pytest==9.1.1"]
+test = ["pytest==9.2.0"]
 
 [project.scripts]
 qar-build-advisory-report = "quant_advisor_research.advisory_report:main"
