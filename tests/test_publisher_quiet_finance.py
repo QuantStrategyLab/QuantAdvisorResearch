@@ -1,4 +1,4 @@
-"""Design invariants for the Quiet Institutional Finance site restyle.
+"""Design invariants of the published site.
 
 These assert the emitted HTML/CSS, because the renderer concatenates stylesheet
 fragments at publish time.
@@ -273,11 +273,11 @@ def test_method_and_gate_notes_live_in_hover_focus_tap_tips() -> None:
 def test_headings_take_their_weight_only_from_the_token() -> None:
     style = _style(render_report_html(build_sample_report()))
     for tag in ("h1", "h2", "h3"):
-        rule = re.search(rf"{tag} \{{([^}}]*)\}}", style)
+        rule = re.search(rf"\n    {tag} \{{([^}}]*)\}}", style)
         assert rule is not None
         assert "var(--fw-heading)" in rule.group(1)
         assert "font-weight: 400" not in rule.group(1)
-    assert "--fw-heading: 400" in style
+    assert "--fw-heading: 780" in style
     assert "font-weight: 600" not in style
     assert "font-weight: 650" not in style
     assert "prefers-reduced-motion" in style

@@ -34,19 +34,17 @@ def build_sample_report() -> dict:
 def test_render_report_html_is_direct_public_recommendation_page() -> None:
     html = render_report_html(build_sample_report())
 
-    assert "--canvas: #f4f5f8" in html
-    assert "--canvas: #0a0c11" in html
+    assert "--canvas: #ffffff" in html
+    assert "--canvas: #131313" in html
     assert "report-grid" in html
     assert "panel" in html
     assert "primary-nav" in html
     assert "--sans" in html
     assert "--serif" in html
-    assert "PingFang SC" in html
-    assert "Songti SC" in html
     assert "RSS feed" in html
     assert "Report date" in html
     assert 'rel="icon" type="image/svg+xml" href="favicon.svg"' in html
-    assert "site-mark" in html
+    assert 'class="nameplate"' in html
     assert "2–12 weeks" in html
     assert "ResearchSignalContextPipelines" not in html
 
@@ -68,6 +66,9 @@ def test_publish_reports_writes_site_files(tmp_path: Path) -> None:
     assert "index.html" in filenames
     assert "feed.xml" in filenames
     assert "favicon.svg" in filenames
+    # The stylesheet's fonts and their licences ship with the pages.
+    for name in ("libre-franklin", "source-serif-4"):
+        assert f"{name}.woff2" in filenames and f"{name}-OFL.txt" in filenames
     assert "archive.html" in filenames
     assert "reports_index.json" in filenames
     assert "2026-05-30-weekly-model-recommendations.html" in filenames
@@ -76,7 +77,7 @@ def test_publish_reports_writes_site_files(tmp_path: Path) -> None:
     favicon = (tmp_path / "site" / "favicon.svg").read_text(encoding="utf-8")
     assert "Read full report" in index_html
     assert 'rel="icon" type="image/svg+xml" href="favicon.svg"' in index_html
-    assert "site-mark" in index_html
+    assert 'class="nameplate"' in index_html
     assert "<svg" in favicon
     assert "#172033" in favicon
     assert "Read full report" in index_html

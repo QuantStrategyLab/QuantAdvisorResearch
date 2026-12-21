@@ -7,7 +7,8 @@ import pytest
 
 from quant_advisor_research import research_sections as rs
 from quant_advisor_research.market_confirmation import PriceBar, write_cached_bars
-from quant_advisor_research.research_render import render_research_html, render_research_markdown
+from quant_advisor_research.research_desk import render_research_html
+from quant_advisor_research.research_render import render_research_markdown
 from quant_advisor_research.sector_momentum import US_SECTOR_ETFS, evaluate_sector_momentum
 from quant_advisor_research.stock_config import STOCK_POOL
 from quant_advisor_research.stock_section import build_stock_section

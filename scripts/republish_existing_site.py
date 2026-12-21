@@ -10,8 +10,6 @@ from urllib.request import HTTPRedirectHandler, build_opener
 
 from quant_advisor_research.identity_lifecycle import parse_v1_index
 from quant_advisor_research.publisher import (
-    SITE_ICON_FILENAME,
-    SITE_ICON_SVG,
     classify_report_path,
     render_archive_html,
     render_feed_xml,
@@ -19,6 +17,7 @@ from quant_advisor_research.publisher import (
     render_report_html,
     render_reports_index_json,
     report_filename,
+    write_site_assets,
 )
 
 
@@ -120,11 +119,9 @@ def republish_existing_site(
     for report in reports:
         filename = report_filename(report)
         path = output / filename
-        path.write_text(render_report_html(report), encoding="utf-8")
+        path.write_text(render_report_html(report, reports=reports), encoding="utf-8")
         written.append(path)
-    icon_path = output / SITE_ICON_FILENAME
-    icon_path.write_text(SITE_ICON_SVG, encoding="utf-8")
-    written.append(icon_path)
+    written.extend(write_site_assets(output))
     index_path = output / "index.html"
     index_path.write_text(render_index_html(reports), encoding="utf-8")
     written.append(index_path)

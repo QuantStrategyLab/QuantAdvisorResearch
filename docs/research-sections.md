@@ -19,6 +19,18 @@ Disclaimer, shown on the page, Markdown and RSS: "Research only, not investment 
 
 The site page also shows `Published at`, stamped when the static site is written.
 
+## Page text
+
+The site headline and standfirst come from fixed rules in `research_desk.py`; no model writes them.
+
+- Headline: the sector with primary rank 1, and where the shadow model ranks it. A gap of four
+  or more ranks reads "but", a smaller one "and". With no positive trend it says so.
+- Standfirst: benchmark against its 200-day average, share of the stock pool above theirs, number
+  of watchlist stocks, and how many lack a filing or official item.
+- Stock table: figures are read back from the recorded reason texts. A missing figure is `n/a`.
+
+The pages load only files published next to them, including the fonts and their licences.
+
 ## Method
 
 - 12-month TSMOM: close-to-close return over 252 trading days. Fewer than 252 days

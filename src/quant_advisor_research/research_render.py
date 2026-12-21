@@ -1,8 +1,7 @@
-"""English-only rendering of the reading-only research sections (Markdown and HTML)."""
+"""Markdown and shared text lines of the reading-only research sections; HTML lives in research_desk."""
 
 from __future__ import annotations
 
-import html
 from typing import Any
 
 from .research_sections import DISCLAIMER
@@ -81,36 +80,6 @@ def _stock_markdown(section: dict[str, Any]) -> list[str]:
     return out
 
 
-def _stock_html(section: dict[str, Any]) -> str:
-    def link(item: dict[str, Any]) -> str:
-        name = html.escape(str(item["source_name"]))
-        url = str(item.get("source_url") or "")
-        anchor = f'<a href="{html.escape(url, quote=True)}" rel="noopener">{name}</a>' if url.startswith("https://") else name
-        return f"{anchor}{html.escape(_seen_text(item))}"
-
-    cards = []
-    for card in section["cards"]:
-        reasons = "".join(f"<li>{html.escape(r['text'])} <span class=\"small muted\">({link(r)})</span></li>" for r in card["reasons"])
-        risks = "".join(f"<li>{html.escape(r['text'])} <span class=\"small muted\">({link(r)})</span></li>" for r in card["risks"])
-        cards.append(
-            f'<article class="pick"><h3>{html.escape(card["ticker"])} - {html.escape(card["name"])}</h3>'
-            f'<p class="small muted">{html.escape(card["action_label"])} | {html.escape(card["horizon_label"])} '
-            f'({html.escape(card["horizon_window"])}) | score {card["score"]:.2f} | as of {html.escape(card["as_of"])}</p>'
-            f"<p><strong>Reasons</strong></p><ul>{reasons}</ul><p><strong>Risks</strong></p><ul>{risks}</ul></article>"
-        )
-    pool, defense, feeds = section["pool"], section["breadth_defense"], section["feeds"]
-    intro = (
-        f"Observations as of {section['as_of']} (data as of {section.get('data_as_of')}); pool: {pool['source']} "
-        f"({pool['size']} names). Not a buy list. Breadth defense: {defense['state']}. "
-        f"Event feeds reachable: {feeds['total'] - feeds['failed']}/{feeds['total']}."
-    )
-    body = "".join(cards) or "<p>No stock met the observation gates this period.</p>"
-    return (
-        f'<section class="panel section" id="stock_section"><div class="panel-head"><h2>{html.escape(section["title"])}</h2></div>'
-        f'<div class="panel-body"><p>{html.escape(intro)}</p>{body}</div></section>'
-    )
-
-
 def _time_lines(sections: dict[str, Any], published_at: str | None = None) -> list[str]:
     lines = [
         f"Data as of: {sections.get('data_as_of') or 'unknown'} (latest price bar)",
@@ -165,40 +134,3 @@ def render_research_markdown(report: dict[str, Any], *, published_at: str | None
     out += [f"- {line}" for line in _method_lines(sections) + _degradation_lines(sections)]
     out += ["", f"{DISCLAIMER}.", ""]
     return "\n".join(out)
-
-
-def _table_html(header: list[str], rows: list[list[str]]) -> str:
-    head = "".join(f"<th>{html.escape(cell)}</th>" for cell in header)
-    body = "".join("<tr>" + "".join(f"<td>{html.escape(cell)}</td>" for cell in row) + "</tr>" for row in rows)
-    return f'<table class="data"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
-
-
-def _list_html(lines: list[str]) -> str:
-    return "<ul>" + "".join(f"<li>{html.escape(line)}</li>" for line in lines) + "</ul>"
-
-
-def render_research_html(report: dict[str, Any], *, published_at: str | None = None) -> str:
-    sections = report["research_sections"]
-    parts = [
-        '<section class="panel section" id="research-sections"><div class="panel-body">',
-        f'<p class="lead"><strong>{html.escape(DISCLAIMER)}.</strong></p>',
-        _list_html(_time_lines(sections, published_at)),
-        "</div></section>",
-    ]
-    etf = sections["etf_section"]
-    watch = ", ".join(etf["watchlist"]) or "none"
-    missing = ", ".join(etf["insufficient_history_tickers"]) or "none"
-    parts.append(
-        f'<section class="panel section" id="etf_section"><div class="panel-head"><h2>{html.escape(etf["title"])}</h2></div>'
-        f'<div class="panel-body"><p>Screen watchlist: {html.escape(watch)}</p>'
-        f"<p>Insufficient history, not ranked: {html.escape(missing)}</p>"
-        f"{_table_html(ETF_HEADER, _etf_rows(etf))}</div></section>"
-    )
-    if sections.get("stock_section"):
-        parts.append(_stock_html(sections["stock_section"]))
-    parts.append(
-        '<section class="panel section" id="method-quality"><div class="panel-head"><h2>Method and data quality</h2></div>'
-        f'<div class="panel-body">{_list_html(_method_lines(sections) + _degradation_lines(sections))}'
-        f'<p class="small muted">{html.escape(DISCLAIMER)}.</p></div></section>'
-    )
-    return "".join(parts)

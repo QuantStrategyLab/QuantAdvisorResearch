@@ -50,12 +50,12 @@ from ._html_renderer import (
     render_report_html,
     render_report_lead,
     render_reports_index_json,
-    render_site_mark,
     render_symbol_tags,
     render_theme_first_candidates_html,
     render_theme_momentum_html,
     report_filename,
     slug,
+    write_site_assets,
 )
 from .contracts import AdvisoryValidationError, validate_advisory_report
 from .period_contract import CanonicalPeriod, PeriodContractError, canonical_period_identity
@@ -111,7 +111,6 @@ __all__ = [
     "render_report_html",
     "render_report_lead",
     "render_reports_index_json",
-    "render_site_mark",
     "render_symbol_tags",
     "render_theme_first_candidates_html",
     "render_theme_momentum_html",
@@ -121,6 +120,7 @@ __all__ = [
     "require_publish_candidates",
     "select_publish_candidates",
     "slug",
+    "write_site_assets",
     "unique_report_paths_by_content",
 ]
 
@@ -413,9 +413,7 @@ def publish_reports(
         path = output / report_filename(report)
         path.write_text(render_report_html(report, reports=reports, published_at=published_at), encoding="utf-8")
         written.append(path)
-    icon_path = output / SITE_ICON_FILENAME
-    icon_path.write_text(SITE_ICON_SVG, encoding="utf-8")
-    written.append(icon_path)
+    written.extend(write_site_assets(output))
     index_path = output / "index.html"
     index_path.write_text(render_index_html(reports), encoding="utf-8")
     written.append(index_path)

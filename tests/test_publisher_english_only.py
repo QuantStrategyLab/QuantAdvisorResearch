@@ -42,15 +42,12 @@ def test_page_chrome_and_rss_channel_have_no_chinese() -> None:
     assert not CJK.search(feed)
 
 
-def test_theme_controls_are_buttons_with_aria_pressed_and_hidden_without_js() -> None:
+def test_theme_toggle_is_a_labelled_button_and_hidden_without_js() -> None:
     page = render_index_html([build_sample_report()])
-    assert '<div class="controls" hidden>' in page
-    assert 'type="button"' in page
-    assert 'data-set-theme="auto"' in page
-    assert 'data-set-theme="light"' in page
-    assert 'data-set-theme="dark"' in page
-    assert 'aria-pressed="false"' in page
-    assert 'role="group"' in page
+    assert '<button type="button" class="theme-toggle" hidden aria-label="Colour theme">' in page
+    # One button cycles all three choices, so following the system stays reachable.
+    assert 'var order = ["auto", "light", "dark"]' in page
+    assert '"Colour theme: " + theme + ". Switch to " + next' in page
 
 
 def test_no_mockup_url_overrides_in_production_script() -> None:
