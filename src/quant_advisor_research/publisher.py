@@ -18,8 +18,6 @@ from ._html_renderer import (
     REPORT_PAGE_CSS,
     RSS_ITEM_LIMIT,
     SITE_BASE_CSS,
-    SITE_ICON_FILENAME,
-    SITE_ICON_SVG,
     SITE_MEDIA_CSS,
     SITE_SCRIPT_JS,
     as_sortable_float,
@@ -55,8 +53,8 @@ from ._html_renderer import (
     render_theme_momentum_html,
     report_filename,
     slug,
-    write_site_assets,
 )
+from .site_files import SITE_ICON_FILENAME, SITE_ICON_SVG, write_site_assets
 from .contracts import AdvisoryValidationError, validate_advisory_report
 from .period_contract import CanonicalPeriod, PeriodContractError, canonical_period_identity
 

@@ -138,17 +138,17 @@ def test_high_evidence_events_generate_recommendations_with_horizon() -> None:
     by_symbol = {item["symbol"]: item for item in report["recommendations"]}
 
     assert by_symbol["EVT1"]["rating"] == "recommend"
-    assert by_symbol["EVT1"]["rating_label"] == "重点推荐"
+    assert by_symbol["EVT1"]["rating_label"] == "Recommended"
     assert by_symbol["EVT1"]["recommendation_tier"] == "tier_1"
-    assert by_symbol["EVT1"]["recommendation_tier_label"] == "一级推荐"
+    assert by_symbol["EVT1"]["recommendation_tier_label"] == "Tier 1"
     assert by_symbol["EVT1"]["primary_horizon"] in {"short", "medium", "long"}
-    assert by_symbol["EVT1"]["primary_horizon_window"] == "2-12周"
-    assert by_symbol["EVT1"]["suitable_horizon_windows"]["short"] == "1-10个交易日"
-    assert "1-10个交易日" in by_symbol["EVT1"]["horizon_note"]
+    assert by_symbol["EVT1"]["primary_horizon_window"] == "2-12 weeks"
+    assert by_symbol["EVT1"]["suitable_horizon_windows"]["short"] == "1-10 trading days"
+    assert "1-10 trading days" in by_symbol["EVT1"]["horizon_note"]
     assert by_symbol["EVT1"]["source_confidence"] == "medium"
     assert by_symbol["EVT1"]["reasons"]
-    assert by_symbol["EVT4"]["rating_label"] == "背景跟踪"
-    assert by_symbol["EVT4"]["recommendation_tier_label"] == "背景跟踪"
+    assert by_symbol["EVT4"]["rating_label"] == "Background tracking"
+    assert by_symbol["EVT4"]["recommendation_tier_label"] == "Background tracking"
 
 
 def test_mixed_confidence_recommendation_is_not_tier_one(tmp_path: Path) -> None:
@@ -201,7 +201,7 @@ def test_long_horizon_window_is_measured_in_years(tmp_path: Path) -> None:
     by_symbol = {item["symbol"]: item for item in report["recommendations"]}
 
     assert by_symbol["IDX1"]["ai_context"]["horizon"] == "long"
-    assert by_symbol["IDX1"]["ai_context"]["horizon_window"] == "1-3年"
+    assert by_symbol["IDX1"]["ai_context"]["horizon_window"] == "1-3 years"
     assert by_symbol["IDX1"]["primary_horizon"] == "not_applicable"
 
 
@@ -231,18 +231,18 @@ def test_render_markdown_keeps_public_report_direct() -> None:
 
     markdown = render_markdown(report)
 
-    assert "# 智慧投顾研究周度复盘 - 2026-05-30" in markdown
-    assert "股票背景" in markdown
-    assert "推荐理由" in markdown
-    assert "主要风险" in markdown
-    assert "## 政策边界" not in markdown
-    assert "允许下单" not in markdown
-    assert "模式:" not in markdown
-    assert "受众:" not in markdown
-    assert "AI 状态" not in markdown
-    assert "本期最终结论" not in markdown
-    assert "中线主题上下文" in markdown
-    assert "AI信号仓库" not in markdown
+    assert "# Advisory research weekly review - 2026-05-30" in markdown
+    assert "- Background:" in markdown
+    assert "- Rationale:" in markdown
+    assert "- Key risks:" in markdown
+    assert "## Policy" not in markdown
+    assert "execution_allowed" not in markdown
+    assert "Mode:" not in markdown
+    assert "Audience:" not in markdown
+    assert "AI status" not in markdown
+    assert "Final conclusions" not in markdown
+    assert "Medium-term theme context" in markdown
+    assert "AI signal repository" not in markdown
     assert "ResearchSignalContextPipelines" not in markdown
 
 
@@ -435,7 +435,7 @@ def test_theme_momentum_snapshot_is_display_context_not_rating_input(tmp_path: P
 
     assert report_with_theme["summary"]["theme_momentum_artifact_type"] == "medium_horizon_theme_context"
     assert report_with_theme["summary"]["theme_momentum_horizon"] == "medium"
-    assert report_with_theme["summary"]["theme_momentum_horizon_window"] == "2-12周"
+    assert report_with_theme["summary"]["theme_momentum_horizon_window"] == "2-12 weeks"
     assert report_with_theme["summary"]["top_theme_ids"][:1] == ["hbm_memory"]
     assert report_with_theme["summary"]["top_theme_candidate_symbols"][:3] == ["MU", "NVDA", "DELL"]
     assert report_with_theme["theme_momentum"]["top_themes"][0]["theme_id"] == "hbm_memory"
@@ -448,7 +448,7 @@ def test_theme_momentum_snapshot_is_display_context_not_rating_input(tmp_path: P
     first_pick = report_with_theme["final_decisions"]["recommendations"][0]
     assert first_pick["symbol"] == "MU"
     assert first_pick["business_summary"]
-    assert "存储周期" in first_pick["risk_summary"]
+    assert "memory-cycle" in first_pick["risk_summary"]
     assert "ai_signal_score" in first_pick
     assert first_pick["medium_context_score"] == first_pick["ai_signal_score"]
     assert first_pick["supporting_context"]["medium"] == ["theme_momentum_snapshot"]
@@ -461,16 +461,16 @@ def test_theme_momentum_snapshot_is_display_context_not_rating_input(tmp_path: P
     assert report_with_theme["recommendations"][0]["score"] == report_without_theme["recommendations"][0]["score"]
 
     markdown = render_markdown(report_with_theme)
-    assert "## 本期最终结论" not in markdown
-    assert "股票背景" in markdown
-    assert "推荐理由" in markdown
-    assert "中线主题上下文" in markdown
-    assert "AI信号仓库" not in markdown
+    assert "## Final conclusions" not in markdown
+    assert "- Background:" in markdown
+    assert "- Rationale:" in markdown
+    assert "Medium-term theme context" in markdown
+    assert "AI signal repository" not in markdown
     assert "ResearchSignalContextPipelines" not in markdown
-    assert "## 主题候选（解释材料，不是最终推荐）" not in markdown
-    assert "为什么入选" not in markdown
-    assert "买多少" not in markdown
-    assert "## 主题动量" not in markdown
+    assert "## Theme candidates" not in markdown
+    assert "Why selected" not in markdown
+    assert "position size" not in markdown
+    assert "## Theme momentum" not in markdown
 
 
 def test_market_confirmation_is_optional_audit_input_not_public_copy() -> None:

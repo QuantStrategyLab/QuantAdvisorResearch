@@ -7,16 +7,16 @@ from pathlib import Path
 from typing import Any
 
 
-HORIZON_LABELS_ZH = {
-    "short": "短线",
-    "medium": "中线",
-    "long": "长线",
+HORIZON_LABELS = {
+    "short": "Short term",
+    "medium": "Medium term",
+    "long": "Long term",
 }
 
-HORIZON_WINDOWS_ZH = {
-    "short": "1-10个交易日",
-    "medium": "2-12周",
-    "long": "1-3年",
+HORIZON_WINDOWS = {
+    "short": "1-10 trading days",
+    "medium": "2-12 weeks",
+    "long": "1-3 years",
 }
 
 
@@ -116,40 +116,40 @@ def build_monthly_review(
 
 
 def render_monthly_review_markdown(review: dict[str, Any]) -> str:
-    lines = [f"# 智慧投顾研究月度复盘 - {review.get('as_of', '')}", ""]
+    lines = [f"# Advisory research monthly review - {review.get('as_of', '')}", ""]
     summary = review.get("summary", {})
     buckets = summary.get("current_horizon_buckets", {})
-    lines.append("## 本月最终推荐")
+    lines.append("## Final conclusions this month")
     lines.append("")
     for horizon in ("short", "medium", "long"):
-        label = HORIZON_LABELS_ZH[horizon]
-        window = HORIZON_WINDOWS_ZH[horizon]
-        value = ", ".join(buckets.get(horizon, [])) or "暂无系统结论"
-        lines.append(f"- {label}（{window}）：{value}")
+        label = HORIZON_LABELS[horizon]
+        window = HORIZON_WINDOWS[horizon]
+        value = ", ".join(buckets.get(horizon, [])) or "no conclusion"
+        lines.append(f"- {label} ({window}): {value}")
     lines.append("")
-    lines.append("## 较上次变化")
+    lines.append("## Changes since the last review")
     lines.append("")
-    lines.append(f"- 新增：{', '.join(summary.get('added_symbols', [])) or '无'}")
-    lines.append(f"- 移除：{', '.join(summary.get('removed_symbols', [])) or '无'}")
-    lines.append(f"- 保持：{', '.join(summary.get('unchanged_symbols', [])) or '无'}")
+    lines.append(f"- Added: {', '.join(summary.get('added_symbols', [])) or 'none'}")
+    lines.append(f"- Removed: {', '.join(summary.get('removed_symbols', [])) or 'none'}")
+    lines.append(f"- Unchanged: {', '.join(summary.get('unchanged_symbols', [])) or 'none'}")
     warnings = summary.get("data_quality_warnings", [])
     if warnings:
         lines.append("")
-        lines.append("## 数据质量提示")
+        lines.append("## Data quality notes")
         lines.extend(f"- {warning}" for warning in warnings)
     picks = review.get("current_recommendations", [])
     if picks:
         lines.append("")
-        lines.append("## 标的摘要")
+        lines.append("## Pick summaries")
         for item in picks:
             lines.extend(
                 [
                     "",
                     f"### {item.get('symbol')} - {item.get('name')}",
-                    f"- 周期：{item.get('primary_horizon_label')}（{item.get('primary_horizon_window')}）",
-                    f"- 股票背景：{item.get('business_summary')}",
-                    f"- 推荐理由：{item.get('prospect_summary')}",
-                    f"- 主要风险：{item.get('risk_summary')}",
+                    f"- Horizon: {item.get('primary_horizon_label')} ({item.get('primary_horizon_window')})",
+                    f"- Background: {item.get('business_summary')}",
+                    f"- Rationale: {item.get('prospect_summary')}",
+                    f"- Key risks: {item.get('risk_summary')}",
                 ]
             )
     return "\n".join(lines).rstrip() + "\n"

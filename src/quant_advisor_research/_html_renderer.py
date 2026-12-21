@@ -5,7 +5,6 @@ import html
 import json
 import re
 import xml.etree.ElementTree as ET
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -18,6 +17,7 @@ from ._site_css import (
     SITE_MEDIA_CSS,
 )
 from .advisory_report import display_number, display_percent, sector_label, theme_label
+from .archive_language import archived_text, original_language_note
 from .recommendation_reason import (
     all_scores_below_threshold,
     final_decisions_recorded,
@@ -38,6 +38,7 @@ from .research_desk import (
 )
 from .research_render import has_research_sections
 from .research_sections import DISCLAIMER
+from .site_files import SITE_ICON_FILENAME
 from .time_contract import is_report_expired
 
 HORIZON_COLUMNS = (
@@ -51,31 +52,6 @@ TREND_WINDOW = 12
 TREND_MIN_POINTS = 3
 SPARKLINE_WIDTH = 120.0
 SPARKLINE_HEIGHT = 40.0
-
-SITE_ICON_FILENAME = "favicon.svg"
-SITE_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="4" y="4" width="56" height="56" rx="12" fill="#172033"/>
-  <rect x="15" y="17" width="34" height="7" rx="1.5" fill="#f3f4f1"/>
-  <rect x="15" y="29" width="24" height="7" rx="1.5" fill="#f3f4f1"/>
-  <rect x="15" y="41" width="14" height="7" rx="1.5" fill="#4fb3a7"/>
-</svg>
-"""
-
-
-SITE_ASSET_DIR = Path(__file__).with_name("site_assets")
-
-
-def write_site_assets(output: Path) -> list[Path]:
-    """Write the icon, the self-hosted fonts and their licences next to the pages."""
-    icon = output / SITE_ICON_FILENAME
-    icon.write_text(SITE_ICON_SVG, encoding="utf-8")
-    written = [icon]
-    for source in sorted(SITE_ASSET_DIR.iterdir()):
-        target = output / source.name
-        target.write_bytes(source.read_bytes())
-        written.append(target)
-    return written
-
 
 def slug(value: str) -> str:
     text = re.sub(r"[^a-zA-Z0-9]+", "-", value.strip().lower()).strip("-")
@@ -751,7 +727,7 @@ def render_final_card(pick: dict[str, Any], *, rank: int, horizon: str) -> str:
     card_id = f"p-{horizon}-{symbol}"
 
     def field(en: str, text: Any) -> str:
-        return f"<dt>{_t(en)}</dt><dd>{html.escape(str(text or ''))}</dd>"
+        return f"<dt>{_t(en)}</dt><dd>{archived_text(str(text or ''))}</dd>"
 
     return f"""
     <article class="pick" aria-labelledby="{card_id}">
@@ -1377,7 +1353,7 @@ def render_report_html(
       </div>
       <article>
         <h1>{_t(f"{cadence_en} review, {format_day(as_of)}")}</h1>
-        {banner}
+        {banner}{original_language_note(conclusions_html)}
         {summary_panel}
         {conclusions_html}
         {_input_checks_section(report)}
@@ -1571,7 +1547,7 @@ def render_index_horizons(report: dict[str, Any]) -> str:
 def _empty_recommendation_reason_html(report: dict[str, Any]) -> str:
     return (
         '<p class="reason">'
-        + _t(format_empty_recommendation_line(report, lang="en"))
+        + _t(format_empty_recommendation_line(report))
         + "</p>"
     )
 

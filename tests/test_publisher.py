@@ -176,7 +176,7 @@ def test_render_report_html_groups_final_cards_by_horizon_and_rank() -> None:
 
     def pick(symbol: str, horizon: str, score: float) -> dict:
         labels = {"long": "Long", "medium": "Medium", "short": "Short"}
-        windows = {"long": "1-3年", "medium": "2-12周", "short": "1-10个交易日"}
+        windows = {"long": "1-3 years", "medium": "2-12 weeks", "short": "1-10 trading days"}
         return {
             "symbol": symbol,
             "name": symbol,
@@ -232,7 +232,7 @@ def test_short_and_medium_columns_use_primary_horizon_only() -> None:
             "name": "Micron",
             "primary_horizon": "medium",
             "primary_horizon_label": "Medium",
-            "primary_horizon_window": "2-12周",
+            "primary_horizon_window": "2-12 weeks",
             "combined_score": 0.9,
             "source_score": 0.6,
             "momentum_score": 1.0,
@@ -254,7 +254,7 @@ def test_short_and_medium_columns_use_primary_horizon_only() -> None:
             "name": "Dell",
             "primary_horizon": "short",
             "primary_horizon_label": "Short",
-            "primary_horizon_window": "1-10个交易日",
+            "primary_horizon_window": "1-10 trading days",
             "combined_score": 0.8,
             "source_score": 0.6,
             "momentum_score": 0.7,
@@ -289,7 +289,7 @@ def test_render_report_html_renders_long_context_as_full_card_when_primary_bucke
             "name": "Micron Technology",
             "primary_horizon": "medium",
             "primary_horizon_label": "Medium",
-            "primary_horizon_window": "2-12周",
+            "primary_horizon_window": "2-12 weeks",
             "combined_score": 0.9,
             "source_score": 0.1,
             "momentum_score": 0.9,
@@ -359,14 +359,14 @@ def test_render_report_html_includes_theme_momentum_context() -> None:
             "primary_theme_name": "HBM and memory",
             "symbol_momentum_score": 0.88,
             "return_3m": 0.28,
-            "advisor_status": "主题候选",
-            "source_confirmation": "暂无明确事件催化",
-            "industry_background": "科技 / HBM / 存储",
-            "recommendation_summary": "属于科技 / HBM / 存储，个股动量靠前。",
-            "risk_summary": "需复核估值、财报、回撤和流动性；当前暂无明确事件催化。",
+            "advisor_status": "Theme candidate",
+            "source_confirmation": "No clear event catalyst",
+            "industry_background": "Technology / HBM / memory",
+            "recommendation_summary": "Technology / HBM / memory; stock momentum ranks high.",
+            "risk_summary": "Review valuation, filings, drawdown and liquidity. No clear event catalyst.",
             "theme_ids": ["hbm_memory"],
             "themes": [{"theme_id": "hbm_memory", "theme_name": "HBM and memory"}],
-            "reasons": ["主题动量排序靠前。"],
+            "reasons": ["Ranks high on theme momentum."],
         }
     ]
 

@@ -70,5 +70,5 @@ need 10 trading days to mature; long needs 252.
 
 The event, watchlist and theme-momentum inputs (`--political-events`,
 `--political-watchlist`, `--theme-momentum`) still work when supplied manually and produce
-the older multi-horizon report. Scheduled workflows do not supply them. The legacy renderers
-keep their bilingual labels.
+the older multi-horizon report. Scheduled workflows do not supply them. All generated text is
+English. Older published reports keep their original Chinese passages, and their pages say so.

@@ -49,7 +49,7 @@ def test_all_skip_candidates_still_populate_horizon_rankings() -> None:
             "name": "Synthetic Corp",
             "evidence_score": 0.0,
             "source_confidence": "no_event",
-            "source_confidence_label": "无事件",
+            "source_confidence_label": "No event",
             "ai_context": {"bias": "neutral"},
         }
     ]
@@ -104,9 +104,9 @@ def test_render_markdown_includes_empty_recommendation_explanation() -> None:
         },
     }
     md = render_markdown(report)
-    assert "暂无系统结论" in md
-    assert "本期推荐：暂无" in md
-    assert "输入降级" in md
+    assert "no conclusion" in md
+    assert "Recommendations: none for this period" in md
+    assert "degraded inputs" in md
 
 
 def test_html_chrome_links_english_method_doc_and_main_site() -> None:

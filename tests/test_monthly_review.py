@@ -17,8 +17,8 @@ def _pick(symbol: str, horizon: str = "medium") -> dict[str, object]:
         "symbol": symbol,
         "name": symbol,
         "primary_horizon": horizon,
-        "primary_horizon_label": {"short": "短线", "medium": "中线", "long": "长线"}[horizon],
-        "primary_horizon_window": {"short": "1-10个交易日", "medium": "2-12周", "long": "1-3年"}[horizon],
+        "primary_horizon_label": {"short": "Short term", "medium": "Medium term", "long": "Long term"}[horizon],
+        "primary_horizon_window": {"short": "1-10 trading days", "medium": "2-12 weeks", "long": "1-3 years"}[horizon],
         "combined_score": 0.7,
         "source_score": 0.2,
         "momentum_score": 0.8,
@@ -51,6 +51,6 @@ def test_monthly_review_records_missing_previous_report_warning() -> None:
     markdown = render_monthly_review_markdown(review)
 
     assert review["summary"]["data_quality_warnings"]
-    assert "本月最终推荐" in markdown
-    assert "新增：MU" in markdown
+    assert "Final conclusions this month" in markdown
+    assert "Added: MU" in markdown
     assert "No previous report supplied" in markdown

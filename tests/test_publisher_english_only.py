@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import re
 
 from test_publisher import build_sample_report
 
+from quant_advisor_research.advisory_report import english_window, infer_long_context_missing_reason, render_markdown
 from quant_advisor_research.publisher import (
     render_archive_html,
     render_feed_xml,
@@ -11,7 +13,7 @@ from quant_advisor_research.publisher import (
     render_report_html,
 )
 
-CJK = re.compile("[一-鿿]")
+CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
 def _pages() -> list[str]:
@@ -58,3 +60,31 @@ def test_no_mockup_url_overrides_in_production_script() -> None:
     assert "?theme=" not in page
     assert "qar.theme" in page
     assert "Date.now()" in page
+
+
+def test_generated_reports_and_markdown_have_no_chinese() -> None:
+    report = build_sample_report()
+    assert not CJK.search(json.dumps(report, ensure_ascii=False))
+    assert not CJK.search(render_markdown(report))
+
+
+def test_legacy_window_labels_from_upstream_become_english() -> None:
+    # Producers may still send the earlier labels; escapes keep this file English.
+    assert english_window("2-12\u5468") == "2-12 weeks"
+    assert english_window("1-3\u5e74") == "1-3 years"
+    assert english_window("1-10\u4e2a\u4ea4\u6613\u65e5") == "1-10 trading days"
+    assert english_window("1-3 years") == "1-3 years"
+    signal = {"horizon": "1-3\u5e74", "symbol_bias": {"MU": "watch"}}
+    assert infer_long_context_missing_reason(signal) != "latest_signal_horizon_not_long"
+
+
+def test_archived_chinese_text_is_kept_marked_and_explained() -> None:
+    note = "Some passages in this report are in Chinese."
+    report = build_sample_report()
+    assert note not in render_report_html(report)
+
+    original = "\u80fd\u6e90 <b>"
+    report["final_decisions"]["recommendations"][0]["business_summary"] = original
+    page = render_report_html(report)
+    assert page.count(note) == 1
+    assert '<dd><span lang="zh">\u80fd\u6e90 &lt;b&gt;</span></dd>' in page

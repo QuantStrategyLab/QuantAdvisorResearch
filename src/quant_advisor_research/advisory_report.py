@@ -18,6 +18,16 @@ from .artifacts import input_digest_for_payloads, write_report_manifest
 from .contracts import ALLOWED_CADENCES, validate_advisory_report
 from .csv_utils import read_csv_rows, read_csv_rows_bytes
 from .recommendation_reason import format_empty_recommendation_line
+from .report_labels import (
+    CADENCE_LABELS,
+    HORIZON_WINDOWS,
+    company_profile,
+    company_risk_summary,
+    english_window,
+    event_evidence_label,
+    sector_label,
+    theme_label,
+)
 from .time_contract import (
     AI_SIGNAL_MAX_AGE_DAYS,
     REPORT_EXPIRY_DAYS,
@@ -111,117 +121,10 @@ SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 GIT_SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 _UNAVAILABLE_INPUT = object()
 
-HORIZON_WINDOWS = {
-    "short": "1-10个交易日",
-    "medium": "2-12周",
-    "long": "1-3年",
-    "not_applicable": "不适用",
-}
 SHORT_PRIMARY_MIN_SCORE_EDGE = 0.05
 HORIZON_RECOMMEND_THRESHOLDS = {"short": 0.60, "medium": 0.52, "long": 0.62}
 THEME_MOMENTUM_ARTIFACT_TYPE = "medium_horizon_theme_context"
 
-CADENCE_LABELS_ZH = {
-    "daily": "日度",
-    "weekly": "周度",
-    "monthly": "月度",
-}
-
-SECTOR_LABELS_ZH = {
-    "technology": "Technology",
-    "energy": "Energy",
-    "financials": "Financials",
-    "healthcare": "Health care",
-    "industrials": "Industrials",
-    "consumer": "Consumer",
-    "consumer_discretionary": "Consumer discretionary",
-    "communication_services": "Communication services",
-    "utilities": "Utilities",
-}
-
-THEME_LABELS_ZH = {
-    "ai_compute": "AI compute platforms",
-    "hbm_memory": "HBM / memory",
-    "foundry_semicap": "Foundry / semiconductor equipment",
-    "ai_server_infrastructure": "AI servers / data-center hardware",
-    "data_center_power": "Data-center power and cooling",
-    "cybersecurity": "Enterprise cybersecurity",
-    "defense_aerospace": "Defense and aerospace",
-    "energy_security": "Energy security / oil and gas",
-    "clean_energy_grid": "Clean energy / grid",
-    "financial_market_infrastructure": "Financial and market infrastructure",
-    "healthcare_policy": "Health policy / managed care",
-    "consumer_platforms": "Consumer platforms / advertising",
-    "industrial_automation": "Industrial automation / reshoring",
-    "crypto_infrastructure": "Crypto infrastructure",
-    "automobility_ev": "Automotive intelligence / EV transition",
-}
-
-COMPANY_PROFILES_ZH = {
-    "AMD": {
-        "business": "AMD 主要做 CPU、GPU、AI 加速器和数据中心芯片。",
-        "prospect": "前景主要来自 AI 加速器放量、数据中心服务器更新，以及与 NVIDIA 之外第二供应商相关的需求。",
-    },
-    "AVGO": {
-        "business": "Broadcom 主要做网络芯片、定制 ASIC、半导体连接方案和企业软件。",
-        "prospect": "前景主要来自 AI 数据中心网络、定制加速芯片、云厂商资本开支和软件现金流。",
-    },
-    "COIN": {
-        "business": "Coinbase 是美国主要加密资产交易和托管平台。",
-        "prospect": "前景主要取决于数字资产监管清晰度、交易活跃度和机构托管需求。",
-    },
-    "CVX": {
-        "business": "Chevron 是综合油气公司，覆盖上游勘探生产、炼化和天然气业务。",
-        "prospect": "前景主要来自能源安全、油气供给约束、现金流和股东回报能力。",
-    },
-    "DELL": {
-        "business": "Dell 主要做企业服务器、存储、PC 和 AI 服务器基础设施。",
-        "prospect": "前景主要来自 AI 服务器、企业基础设施更新和数据中心资本开支。",
-    },
-    "INTC": {
-        "business": "Intel 主要做 CPU、数据中心芯片、制造工艺和晶圆代工。",
-        "prospect": "前景主要来自美国本土半导体制造、CHIPS Act、代工恢复和 AI PC / 数据中心需求。",
-    },
-    "MSTR": {
-        "business": "Strategy 经营企业软件业务，同时持有大量比特币资产。",
-        "prospect": "前景主要取决于比特币价格、资本市场融资能力和数字资产监管环境。",
-    },
-    "MU": {
-        "business": "Micron 主要做 DRAM、NAND 和 HBM 等存储芯片。",
-        "prospect": "前景主要来自 AI 服务器对 HBM 和高端 DRAM 的需求，以及存储周期修复。",
-    },
-    "NEE": {
-        "business": "NextEra Energy 是美国大型电力公用事业和可再生能源公司。",
-        "prospect": "前景主要来自电网投资、数据中心用电增长、可再生能源和储能项目需求。",
-    },
-    "TSM": {
-        "business": "台积电是全球领先晶圆代工厂，服务 AI、手机、高性能计算和汽车芯片客户。",
-        "prospect": "前景主要来自先进制程、AI 芯片代工需求和长期半导体外包趋势。",
-    },
-    "VRT": {
-        "business": "Vertiv 主要做数据中心电源、散热、机柜和关键基础设施设备。",
-        "prospect": "前景主要来自 AI 数据中心建设、电力密度提升、液冷和供电基础设施升级。",
-    },
-    "XOM": {
-        "business": "Exxon Mobil 是综合油气公司，覆盖上游生产、炼化、化工和 LNG。",
-        "prospect": "前景主要来自能源安全、LNG 需求、油气供给约束和长期现金流。",
-    },
-}
-
-COMPANY_RISKS_ZH = {
-    "AMD": "主要风险是 AI 加速器竞争强、客户订单兑现不及预期、毛利率波动，以及股价快速上涨后的回撤风险。",
-    "AVGO": "主要风险是云厂商资本开支节奏放缓、定制芯片订单集中、软件整合不及预期，以及估值对 AI 需求预期较敏感。",
-    "COIN": "主要风险是加密资产价格和交易量波动大、监管规则变化、手续费率下行，以及平台合规成本上升。",
-    "CVX": "主要风险是油气价格回落、项目资本开支超预期、地缘政治和政策变化，以及能源股周期性回撤。",
-    "DELL": "主要风险是 AI 服务器利润率偏低、订单转收入节奏不稳定、企业硬件需求周期波动，以及股价已反映较高增长预期。",
-    "INTC": "主要风险是晶圆代工转型执行难度高、资本开支和现金流压力大、先进制程追赶不及预期，以及竞争格局仍然激烈。",
-    "MSTR": "主要风险是比特币价格大幅波动、融资环境变化、资产净值溢价收缩，以及监管规则变化。",
-    "MU": "主要风险是存储周期反转、HBM 供需和价格不及预期、客户集中度较高，以及强动量后的估值和回撤压力。",
-    "NEE": "主要风险是利率上行压制公用事业估值、电网和新能源项目审批延迟、资本开支压力，以及电力需求兑现慢于预期。",
-    "TSM": "主要风险是先进制程资本开支高、客户需求周期波动、地缘政治风险，以及 AI 芯片需求预期过高。",
-    "VRT": "主要风险是数据中心建设节奏放缓、订单转收入和交付能力不及预期、液冷竞争加剧，以及估值已反映较高成长预期。",
-    "XOM": "主要风险是油气价格回落、炼化利润收缩、地缘政治和政策变化，以及能源股周期性回撤。",
-}
 
 EXCLUDED_THEME_PICK_SYMBOLS = {
     "DIA",
@@ -469,7 +372,6 @@ def event_has_company_entity_acceptance(event: Event) -> bool:
     )
 
 
-
 def dedupe_events_for_scoring(events: list[Event]) -> list[Event]:
     """Keep one row per news URL (or event_id) before score accumulation."""
 
@@ -637,7 +539,6 @@ def load_trusted_ai_signal(
     return payload
 
 
-
 def load_theme_momentum(path: str | Path | None, *, source_bytes: bytes | None = None) -> dict[str, Any] | None:
     if path is None:
         return None
@@ -677,7 +578,7 @@ def summarize_theme_momentum(payload: dict[str, Any] | None, *, max_themes: int 
         "artifact_type": payload.get("artifact_type", THEME_MOMENTUM_ARTIFACT_TYPE),
         "horizon": payload.get("horizon", "medium"),
         "horizon_window": payload.get("horizon_window", "2-12 weeks"),
-        "horizon_window_label": payload.get("horizon_window_label", HORIZON_WINDOWS["medium"]),
+        "horizon_window_label": english_window(payload.get("horizon_window_label", HORIZON_WINDOWS["medium"])),
         "taxonomy_version": payload.get("taxonomy_version", ""),
         "top_themes": top_themes,
         "data_quality": payload.get("data_quality", {}),
@@ -747,57 +648,14 @@ def load_market_confirmation(
 
 def display_number(value: Any, *, digits: int = 2) -> str:
     if value in {None, ""}:
-        return "无"
+        return "n/a"
     return f"{as_float(value):.{digits}f}"
 
 
 def display_percent(value: Any, *, digits: int = 1) -> str:
     if value in {None, ""}:
-        return "无"
+        return "n/a"
     return f"{as_float(value) * 100:+.{digits}f}%"
-
-
-def sector_label(value: Any) -> str:
-    text = str(value or "").strip()
-    return SECTOR_LABELS_ZH.get(text, text or "Uncategorized")
-
-
-def theme_label(theme_id: Any, theme_name: Any = "") -> str:
-    theme_key = str(theme_id or "").strip()
-    fallback = str(theme_name or "").strip()
-    return THEME_LABELS_ZH.get(theme_key, fallback or theme_key or "Uncategorized theme")
-
-
-def event_evidence_label(confidence: Any) -> str:
-    labels = {
-        "high": "已有高置信来源事件",
-        "medium": "已有中等置信来源事件",
-        "mixed": "已有混合置信来源事件",
-        "low": "仅低置信来源事件，需先核验",
-        "unknown": "事件来源置信度待核验",
-        "no_event": "暂无明确事件催化",
-    }
-    return labels.get(str(confidence or "").strip(), "暂无明确事件催化")
-
-
-def company_profile(symbol: Any, name: Any = "") -> dict[str, str]:
-    symbol_text = str(symbol or "").upper()
-    profile = COMPANY_PROFILES_ZH.get(symbol_text)
-    if profile:
-        return profile
-    display_name = str(name or symbol_text).strip() or symbol_text
-    return {
-        "business": f"{display_name}（{symbol_text}）为当前观察股票池标的。",
-        "prospect": "推荐理由需要结合行业需求、公司财报、估值和价格趋势继续复核。",
-    }
-
-
-def company_risk_summary(symbol: Any) -> str:
-    symbol_text = str(symbol or "").upper()
-    return COMPANY_RISKS_ZH.get(
-        symbol_text,
-        "主要风险是行业需求不及预期、估值对增长假设较敏感、业绩兑现延后，以及股价波动带来的回撤。",
-    )
 
 
 def normalize_ai_mapping(mapping: Any) -> dict[str, Any]:
@@ -887,54 +745,54 @@ def strategy_style(item: WatchlistItem | None, events: list[Event], ai_bias: str
 
 def horizon_fit(style: str, rating: str) -> tuple[str, list[str], str, str]:
     if rating in {"verify_source", "defer", "monitor"}:
-        return "not_applicable", ["not_applicable"], "不适用", "该项不是当前推荐，仅用于来源核验、风险暂缓或背景跟踪。"
+        return "not_applicable", ["not_applicable"], "Not applicable", "Not a current pick; kept only for source checks, deferred risk or background tracking."
     if style == "event_driven":
-        return "medium", ["short", "medium"], "中线", "事件驱动主周期为2-12周；1-10个交易日只适合观察催化反应，波动和反转风险更高。"
+        return "medium", ["short", "medium"], "Medium term", "Event-driven, with a main horizon of 2-12 weeks. The first 1-10 trading days show only the reaction to the catalyst, with more volatility and reversal risk."
     if style in {"long_horizon_growth", "value_quality"}:
-        return "long", ["medium", "long"], "长线", "主周期为1-3年，更适合用基本面、产业趋势和事件持续性验证；超过3年需要年度复盘确认逻辑仍成立。"
+        return "long", ["medium", "long"], "Long term", "The main horizon is 1-3 years, tested against fundamentals, industry trends and how long events last. Beyond 3 years, confirm the case in a yearly review."
     if style == "macro_context":
-        return "medium", ["medium"], "中线", "主周期为2-12周，宏观和政策背景需要结合市场环境复核。"
-    return "medium", ["medium"], "中线", "默认按2-12周中线研究处理，等待更多证据后再调整周期判断。"
+        return "medium", ["medium"], "Medium term", "The main horizon is 2-12 weeks. Review the macro and policy background against market conditions."
+    return "medium", ["medium"], "Medium term", "Treated as 2-12 week research by default until more evidence supports another horizon."
 
 
 def rating_label(rating: str) -> str:
     labels = {
-        "recommend": "重点推荐",
-        "watch": "观察",
-        "verify_source": "先核验来源",
-        "defer": "暂缓",
-        "monitor": "背景跟踪",
+        "recommend": "Recommended",
+        "watch": "Watch",
+        "verify_source": "Verify source first",
+        "defer": "Deferred",
+        "monitor": "Background tracking",
     }
     return labels[rating]
 
 
 def source_confidence(events: list[Event]) -> tuple[str, str]:
     if not events:
-        return "no_event", "无事件"
+        return "no_event", "No event"
     levels = {event.confidence for event in events if event.confidence}
     if not levels:
-        return "unknown", "未知"
+        return "unknown", "Unknown"
     if levels == {"high"}:
-        return "high", "高"
+        return "high", "High"
     if levels <= {"high", "medium"}:
-        return "medium", "中"
+        return "medium", "Medium"
     if levels == {"low"}:
-        return "low", "低"
-    return "mixed", "混合"
+        return "low", "Low"
+    return "mixed", "Mixed"
 
 
 def recommendation_tier(rating: str, score: float, confidence: str) -> tuple[str, str]:
     if rating == "recommend" and score >= 0.75 and confidence in {"high", "medium"}:
-        return "tier_1", "一级推荐"
+        return "tier_1", "Tier 1"
     if rating == "recommend":
-        return "tier_2", "二级推荐"
+        return "tier_2", "Tier 2"
     if rating == "watch":
-        return "watchlist", "观察名单"
+        return "watchlist", "Watchlist"
     if rating == "verify_source":
-        return "source_check", "来源核验"
+        return "source_check", "Source check"
     if rating == "defer":
-        return "defer", "暂缓"
-    return "monitor", "背景跟踪"
+        return "defer", "Deferred"
+    return "monitor", "Background tracking"
 
 
 def build_theme_first_candidates(
@@ -1023,7 +881,7 @@ def build_theme_first_candidates(
     for index, candidate in enumerate(candidates[:max_candidates], start=1):
         symbol = str(candidate["symbol"])
         rec = rec_by_symbol.get(symbol)
-        advisor_status = "主题候选"
+        advisor_status = "Theme candidate"
         source_confidence = str(rec.get("source_confidence", "no_event")) if rec else "no_event"
         source_confirmation = event_evidence_label(source_confidence)
         if rec:
@@ -1038,33 +896,33 @@ def build_theme_first_candidates(
         theme_labels = [theme_label(theme_id, theme_name_by_id.get(str(theme_id), "")) for theme_id in theme_ids]
         primary_theme_label = theme_label(candidate.get("primary_theme_id"), candidate.get("primary_theme_name"))
         reasons = [
-            "主题和个股动量靠前，适合放入本期主题优先候选池。",
+            "Theme and stock momentum rank high enough for this period's theme-first candidate pool.",
             (
-                f"主主题 #{candidate.get('best_theme_rank')} {primary_theme_label} "
-                f"主题分数={candidate.get('primary_theme_score')}，3个月广度={candidate.get('primary_theme_breadth_3m')}。"
+                f"Main theme #{candidate.get('best_theme_rank')} {primary_theme_label} "
+                f"score={candidate.get('primary_theme_score')}, 3-month breadth={candidate.get('primary_theme_breadth_3m')}."
             ),
-            f"个股动量分数={candidate.get('symbol_momentum_score')}。",
+            f"Stock momentum score={candidate.get('symbol_momentum_score')}.",
         ]
         if len(theme_labels) > 1:
-            reasons.append(f"同时暴露于多个强主题：{', '.join(theme_labels)}。")
+            reasons.append(f"Exposed to several strong themes: {', '.join(theme_labels)}.")
         industry_background = (
             f"{sector_label(candidate.get('primary_theme_sector'))} / "
             f"{primary_theme_label}"
         )
         recommendation_summary = (
-            f"属于{industry_background}，主主题排名 #{candidate.get('best_theme_rank')}；"
-            f"个股动量 {display_number(candidate.get('symbol_momentum_score'))}，"
-            f"近3个月 {display_percent(candidate.get('return_3m'))}。"
+            f"{industry_background}; main theme rank #{candidate.get('best_theme_rank')}; "
+            f"stock momentum {display_number(candidate.get('symbol_momentum_score'))}, "
+            f"3-month return {display_percent(candidate.get('return_3m'))}."
         )
         if len(theme_labels) > 1:
-            recommendation_summary += f" 同时覆盖 {', '.join(theme_labels[:3])} 等主题。"
-        risk_summary = "需复核估值、财报、回撤和流动性；当前暂无明确事件催化。"
+            recommendation_summary += f" Also covers {', '.join(theme_labels[:3])}."
+        risk_summary = "Review valuation, filings, drawdown and liquidity. There is no clear event catalyst."
         if source_confidence in {"high", "medium", "mixed"}:
-            risk_summary = "已有来源事件，但仍需复核估值、财报、回撤和流动性。"
+            risk_summary = "There is a sourced event, but valuation, filings, drawdown and liquidity still need review."
         elif source_confidence == "low":
-            risk_summary = "事件来源置信度偏低，需先核验来源，再评估是否升级。"
+            risk_summary = "Event source confidence is low. Verify the source before considering an upgrade."
         risk_notes = [
-            "该候选来自主题和价格动量排序，不代表个性化建议或下单信号。",
+            "This candidate comes from theme and price momentum ranking. It is not personalised advice or an order signal.",
             risk_summary,
         ]
         if rec and rec.get("risk_notes"):
@@ -1140,19 +998,19 @@ def build_recommendation(
 
     if low_confidence_count:
         risk_score += low_confidence_count * 2
-        risks.append("事件证据包含低置信来源行，需要用官方来源复核。")
-        review_checklist.append("对照官方公告、披露文件、讲话或公司材料复核事件日期和来源链接。")
+        risks.append("Event evidence includes low-confidence sources; check them against official sources.")
+        review_checklist.append("Check event dates and source links against official notices, filings, speeches or company material.")
 
     if rejected_events:
-        risks.append("部分事件缺少明确的发行方/直接受益实体证据，未用于公司级评分。")
-        review_checklist.append("补充实体匹配文本和 issuer/direct_beneficiary 关系后再评估公司级结论。")
+        risks.append("Some events lack clear evidence of an issuer or direct beneficiary and were not used in company scores.")
+        review_checklist.append("Add the entity match text and the issuer/direct_beneficiary relation before drawing a company-level conclusion.")
 
     if ai_signal:
         evidence_refs.extend(ai_signal.get("evidence", {}).get("sources", []))
         data_gaps = ai_signal.get("evidence", {}).get("data_gaps", [])
         if data_gaps:
-            risks.append("AI 长周期背景仍有未解决的数据缺口。")
-            review_checklist.append("升级推荐前先复核 AI 长周期背景中的数据缺口。")
+            risks.append("The long-horizon AI context still has data gaps.")
+            review_checklist.append("Review the data gaps in the long-horizon AI context before any upgrade.")
 
     if ai_bias in {"avoid", "negative"}:
         rating = "defer"
@@ -1181,23 +1039,23 @@ def build_recommendation(
         reasons.append(item.thesis)
     if accepted_events:
         event_names = ", ".join(sorted({event.event_type for event in accepted_events}))
-        reasons.append(f"观察到事件证据：{event_names}。")
+        reasons.append(f"Event evidence observed: {event_names}.")
     if ai_bias:
         if ai_bias_source_themes:
             reasons.append(
-                f"AI 长周期主题偏向为 {ai_bias}，市场状态={ai_regime}；主题={', '.join(ai_bias_source_themes)}。"
+                f"Long-horizon AI theme bias is {ai_bias}; market regime={ai_regime}; themes={', '.join(ai_bias_source_themes)}."
             )
         else:
-            reasons.append(f"AI 长周期偏向为 {ai_bias}，市场状态={ai_regime}。")
+            reasons.append(f"Long-horizon AI bias is {ai_bias}; market regime={ai_regime}.")
     if not reasons:
-        reasons.append("尚无足够强的时点证据，暂时只作为研究背景。")
+        reasons.append("No timing evidence is strong enough yet; kept as research background only.")
 
     if not risks:
-        risks.append("如果缺少最新价格、估值、来源和流动性检查，推荐结论可能失效。")
+        risks.append("The conclusion may not hold without current price, valuation, source and liquidity checks.")
     review_checklist.extend(
         [
-            "检查最新价格走势、财报日、估值和行业新闻。",
-            "单独讨论策略前，记录来源质量和模型边界。",
+            "Check the latest price action, earnings dates, valuation and industry news.",
+            "Record source quality and model limits before discussing any strategy separately.",
         ]
     )
 
@@ -1568,9 +1426,9 @@ def primary_horizon_from_actions(
 
 def final_action_label(action: str) -> str:
     return {
-        "recommend": "最终推荐",
-        "watch": "观察名单",
-    }.get(action, "跳过")
+        "recommend": "Final pick",
+        "watch": "Watchlist",
+    }.get(action, "Skipped")
 
 
 def supporting_context_for(
@@ -1647,37 +1505,37 @@ def build_final_decisions(
         reasons: list[str] = []
         if source_score >= 0.35 and rec:
             reasons.append(
-                f"政策/新闻：{rec.get('source_confidence_label')}置信来源，证据分数={rec.get('evidence_score')}。"
+                f"Policy and news: source confidence {rec.get('source_confidence_label')}, evidence score={rec.get('evidence_score')}."
             )
         if momentum_score >= 0.35:
             reasons.append(
-                f"动量：个股动量分数={display_number(theme.get('symbol_momentum_score'))}，近3个月={display_percent(theme.get('return_3m'))}。"
+                f"Momentum: stock score={display_number(theme.get('symbol_momentum_score'))}, 3-month return={display_percent(theme.get('return_3m'))}."
             )
         if medium_context_score >= 0.35:
             labels = ", ".join(theme.get("theme_labels", [])[:3]) or str(theme.get("primary_theme_label", ""))
-            reasons.append(f"中线主题上下文：{labels}。")
+            reasons.append(f"Medium-term theme context: {labels}.")
         if market_score is not None and as_float(market_score) >= 0.35:
-            reasons.append(f"市场确认：相对强度、近期走势和成交量确认分数={display_number(market_score)}。")
+            reasons.append(f"Market confirmation: score for relative strength, recent trend and volume={display_number(market_score)}.")
         if long_context_score >= 0.35 and rec:
             bias = rec.get("ai_context", {}).get("bias", "")
-            reasons.append(f"长线AI背景：{bias or '已读取'}。")
+            reasons.append(f"Long-term AI context: {bias or 'loaded'}.")
         if not reasons:
-            reasons.append("当前进入观察名单，但多源证据仍需继续补强。")
+            reasons.append("On the watchlist, but the multi-source evidence is still thin.")
         if selected_horizon in {"short", "medium", "long"}:
             primary_horizon = selected_horizon
-            primary_horizon_label = {"short": "短线", "medium": "中线", "long": "长线"}[selected_horizon]
+            primary_horizon_label = {"short": "Short term", "medium": "Medium term", "long": "Long term"}[selected_horizon]
             primary_horizon_window = HORIZON_WINDOWS[selected_horizon]
         elif rec and rec.get("primary_horizon") != "not_applicable":
             primary_horizon = rec.get("primary_horizon", "long")
-            primary_horizon_label = rec.get("primary_horizon_label", "长线")
+            primary_horizon_label = rec.get("primary_horizon_label", "Long term")
             primary_horizon_window = rec.get("primary_horizon_window", HORIZON_WINDOWS["long"])
         elif momentum_score >= 0.35:
             primary_horizon = "medium"
-            primary_horizon_label = "中线"
+            primary_horizon_label = "Medium term"
             primary_horizon_window = HORIZON_WINDOWS["medium"]
         else:
             primary_horizon = "long"
-            primary_horizon_label = "长线"
+            primary_horizon_label = "Long term"
             primary_horizon_window = HORIZON_WINDOWS["long"]
         picks.append(
             {
@@ -1822,7 +1680,7 @@ def infer_long_context_missing_reason(ai_signal: dict[str, Any] | None) -> str:
     if not ai_signal:
         return "ai_signal_not_available"
     horizon_text = str(ai_signal.get("horizon", "")).strip()
-    if horizon_text not in {HORIZON_WINDOWS["long"], "1-3 years"}:
+    if english_window(horizon_text) != HORIZON_WINDOWS["long"]:
         return "latest_signal_horizon_not_long"
     if not ai_signal.get("symbol_bias") and not ai_signal.get("theme_bias"):
         return "latest_signal_lacks_symbol_or_theme_bias"
@@ -1914,7 +1772,7 @@ def _build_sector_momentum_outputs(
         resid_score = item.get("residual_momentum_score")
         resid_rank = item.get("residual_momentum_rank")
         name = str(item.get("name") or symbol)
-        sector_zh = str(item.get("sector_zh") or item.get("sector_en") or "US sector ETF")
+        sector = str(item.get("sector_en") or "US sector ETF")
         normalized_score = round(clamp(0.50 + float(tsmom), 0.0, 1.0), 3)
         is_top = symbol in top_tickers
         rating = "recommend" if is_top else ("watch" if positive_trend else "monitor")
@@ -1993,7 +1851,7 @@ def _build_sector_momentum_outputs(
                     f"residual_momentum_rank={resid_rank if resid_rank is not None else 'n/a'}",
                     f"market_regime={regime_label}",
                 ],
-                "business_summary": f"{name} ({sector_zh}, {item.get('exchange', 'NYSE Arca')}).",
+                "business_summary": f"{name} ({sector}, {item.get('exchange', 'NYSE Arca')}).",
                 "prospect_summary": reason_line,
                 "why_selected": [reason_line],
                 "risk_summary": f"Sector ETF trend momentum can draw down when the regime shifts (currently {regime_label}).",
@@ -2394,21 +2252,21 @@ def render_markdown(report: dict[str, Any]) -> str:
         from .research_render import render_research_markdown  # lazy: avoids an import cycle
 
         return render_research_markdown(report)
-    cadence_label = CADENCE_LABELS_ZH.get(str(report["cadence"]), str(report["cadence"]).title())
+    cadence_label = CADENCE_LABELS.get(str(report["cadence"]), str(report["cadence"]).title())
     lines = [
-        f"# 智慧投顾研究{cadence_label}复盘 - {report['as_of']}",
+        f"# Advisory research {cadence_label} review - {report['as_of']}",
         "",
     ]
     final_decisions = report.get("final_decisions", {})
     if final_decisions:
         horizon_buckets = final_decisions.get("horizon_buckets", {})
-        for horizon, label in (("short", "短线"), ("medium", "中线"), ("long", "长线")):
-            symbols = ", ".join(horizon_buckets.get(horizon, [])) or "暂无系统结论"
-            lines.append(f"- {label}({HORIZON_WINDOWS[horizon]}): {symbols}")
+        for horizon, label in (("short", "Short term"), ("medium", "Medium term"), ("long", "Long term")):
+            symbols = ", ".join(horizon_buckets.get(horizon, [])) or "no conclusion"
+            lines.append(f"- {label} ({HORIZON_WINDOWS[horizon]}): {symbols}")
         lines.append("")
         recommendations_list = final_decisions.get("recommendations", [])
         if not recommendations_list:
-            empty_reason = format_empty_recommendation_line(report, lang="zh")
+            empty_reason = format_empty_recommendation_line(report)
             if empty_reason:
                 lines.append(empty_reason)
                 lines.append("")
@@ -2417,16 +2275,16 @@ def render_markdown(report: dict[str, Any]) -> str:
                 [
                     f"### {pick.get('symbol')} - {pick.get('action_label')}",
                     "",
-                    f"- 周期: {pick.get('primary_horizon_label')}({pick.get('primary_horizon_window')})",
-                    f"- 股票背景: {pick.get('business_summary')}",
-                    f"- 推荐理由: {pick.get('prospect_summary')}",
-                    "- 多源依据:",
+                    f"- Horizon: {pick.get('primary_horizon_label')} ({pick.get('primary_horizon_window')})",
+                    f"- Background: {pick.get('business_summary')}",
+                    f"- Rationale: {pick.get('prospect_summary')}",
+                    "- Evidence:",
                 ]
             )
             lines.extend(f"  - {reason}" for reason in pick.get("why_selected", []))
             lines.extend(
                 [
-                    f"- 主要风险: {pick.get('risk_summary')}",
+                    f"- Key risks: {pick.get('risk_summary')}",
                     "",
                 ]
             )
@@ -2434,18 +2292,18 @@ def render_markdown(report: dict[str, Any]) -> str:
         if isinstance(sector_momentum, dict):
             regime = sector_momentum.get("market_regime") or {}
             regime_line = (
-                f"- 市场状态: `{regime.get('label', 'insufficient_data')}`"
-                f"（SPY vs SMA200: `{display_percent(regime.get('spy_vs_sma200_pct'))}`，"
-                f"20D 年化波动率: `{display_percent(regime.get('spy_realized_vol_20d'))}`，"
-                f"Absorption Ratio: `{display_number(regime.get('absorption_ratio'))}`）"
+                f"- Market regime: `{regime.get('label', 'insufficient_data')}`"
+                f" (SPY vs SMA200: `{display_percent(regime.get('spy_vs_sma200_pct'))}`, "
+                f"20D annualised volatility: `{display_percent(regime.get('spy_realized_vol_20d'))}`, "
+                f"Absorption Ratio: `{display_number(regime.get('absorption_ratio'))}`)"
             )
             model_line = (
-                f"- 主模型: `{sector_momentum.get('model_primary', 'tsmom_12m')}`；"
-                f"影子对照: `{sector_momentum.get('model_shadow', 'residual_momentum_12m')}`"
+                f"- Primary model: `{sector_momentum.get('model_primary', 'tsmom_12m')}`; "
+                f"shadow comparison: `{sector_momentum.get('model_shadow', 'residual_momentum_12m')}`"
             )
             lines.extend(
                 [
-                    "## 市场状态与行业 ETF 动量（主模型 TSMOM + 影子模型 Residual Momentum）",
+                    "## Market regime and sector ETF momentum (primary TSMOM, shadow Residual Momentum)",
                     "",
                     regime_line,
                     model_line,
@@ -2458,19 +2316,19 @@ def render_markdown(report: dict[str, Any]) -> str:
                 tsmom_rank = item.get("tsmom_rank")
                 resid_rank = item.get("residual_momentum_rank")
                 lines.append(
-                    f"- {item.get('ticker')} ({item.get('sector_zh', '')}): "
+                    f"- {item.get('ticker')} ({item.get('sector_en', '')}): "
                     f"TSMOM 12M=`{display_percent(item.get('tsmom_12m'))}` "
-                    f"(主排名 `{f'#{tsmom_rank}' if tsmom_rank else '未入选'}`), "
+                    f"(primary rank `{f'#{tsmom_rank}' if tsmom_rank else 'not ranked'}`), "
                     f"Residual Momentum=`{display_number(item.get('residual_momentum_score'))}` "
-                    f"(影子排名 `{f'#{resid_rank}' if resid_rank else 'n/a'}`)"
+                    f"(shadow rank `{f'#{resid_rank}' if resid_rank else 'n/a'}`)"
                 )
             lines.append("")
         return "\n".join(lines).rstrip() + "\n"
     theme_candidates = report.get("theme_first_candidates", [])
     if theme_candidates:
-        lines.extend(["## 主题候选（解释材料，不是最终推荐）", ""])
-        lines.append("- 先看这里: 每期选出 5-10 个股票/公司标的，说明行业主题、入选理由、事件证据和主要风险。")
-        lines.append("- 边界: 这是非个性化模型股票池，不是买入清单；`暂无明确事件催化` 表示该标的主要来自主题/动量排序。")
+        lines.extend(["## Theme candidates (background, not final picks)", ""])
+        lines.append("- Each issue lists 5-10 stocks with their theme, reason for selection, event evidence and key risks.")
+        lines.append("- This is a non-personalised model pool, not a buy list. `No clear event catalyst` means the stock comes mainly from theme and momentum ranking.")
         lines.append("")
         for candidate in theme_candidates:
             primary_theme_label = theme_label(candidate.get("primary_theme_id"), candidate.get("primary_theme_name"))
@@ -2478,32 +2336,32 @@ def render_markdown(report: dict[str, Any]) -> str:
                 [
                     f"### #{candidate.get('rank')} {candidate.get('symbol')} - {candidate.get('advisor_status')}",
                     "",
-                    f"- 行业/主题: {candidate.get('industry_background')}",
-                    f"- 主主题: {primary_theme_label}",
-                    f"- 个股动量分数: `{display_number(candidate.get('symbol_momentum_score'))}`",
-                    f"- 近3个月: `{display_percent(candidate.get('return_3m'))}`",
-                    f"- 事件证据: `{candidate.get('source_confirmation')}`",
-                    f"- 为什么入选: {candidate.get('recommendation_summary')}",
-                    f"- 主要风险: {candidate.get('risk_summary')}",
+                    f"- Industry and theme: {candidate.get('industry_background')}",
+                    f"- Main theme: {primary_theme_label}",
+                    f"- Stock momentum score: `{display_number(candidate.get('symbol_momentum_score'))}`",
+                    f"- 3-month return: `{display_percent(candidate.get('return_3m'))}`",
+                    f"- Event evidence: `{candidate.get('source_confirmation')}`",
+                    f"- Why selected: {candidate.get('recommendation_summary')}",
+                    f"- Key risks: {candidate.get('risk_summary')}",
                 ]
             )
             lines.append("")
     theme_momentum = report.get("theme_momentum", {})
     if theme_momentum.get("available"):
-        lines.extend(["## 主题动量", ""])
-        lines.append(f"- 快照日期: `{theme_momentum.get('as_of', '')}`")
-        lines.append(f"- 主题版本: `{theme_momentum.get('taxonomy_version', '')}`")
-        lines.append("- 注意: 主题动量只用于研究排序和候选展示，不直接改变推荐评级。")
+        lines.extend(["## Theme momentum", ""])
+        lines.append(f"- Snapshot date: `{theme_momentum.get('as_of', '')}`")
+        lines.append(f"- Theme taxonomy version: `{theme_momentum.get('taxonomy_version', '')}`")
+        lines.append("- Theme momentum is used only for research ranking and candidate display. It does not change ratings.")
         lines.append("")
         for theme in theme_momentum.get("top_themes", []):
-            symbols = ", ".join(theme.get("top_symbols", [])) or "无"
+            symbols = ", ".join(theme.get("top_symbols", [])) or "none"
             lines.append(
                 f"- #{theme.get('rank')} {theme_label(theme.get('theme_id'), theme.get('theme_name'))} "
-                f"分数=`{theme.get('momentum_score')}` 3个月广度=`{theme.get('breadth_3m')}` 代表标的={symbols}"
+                f"score=`{theme.get('momentum_score')}` 3-month breadth=`{theme.get('breadth_3m')}` leading stocks={symbols}"
             )
         lines.append("")
     lines.extend([
-        "## 推荐列表",
+        "## Recommendations",
         "",
     ])
     for rec in report["recommendations"]:
@@ -2511,25 +2369,25 @@ def render_markdown(report: dict[str, Any]) -> str:
             [
                 f"### {rec['symbol']} - {rec['rating_label']}",
                 "",
-                f"- 推荐层级: `{rec['recommendation_tier_label']}`",
-                f"- 适合周期: `{rec['primary_horizon_label']}({rec['primary_horizon_window']})`",
-                "- 可观察周期: "
+                f"- Tier: `{rec['recommendation_tier_label']}`",
+                f"- Main horizon: `{rec['primary_horizon_label']} ({rec['primary_horizon_window']})`",
+                "- Observable horizons: "
                 + ", ".join(
                     f"`{horizon}={window}`" for horizon, window in rec["suitable_horizon_windows"].items()
                 ),
-                f"- 周期说明: {rec['horizon_note']}",
-                f"- 策略风格: `{rec['strategy_style']}`",
-                f"- 模型分数: `{rec['score']}`",
-                f"- 来源置信度: `{rec['source_confidence_label']}`",
-                f"- 证据分数: `{rec['evidence_score']}`",
-                f"- 风险分数: `{rec['risk_score']}`",
-                "- 理由:",
+                f"- Horizon note: {rec['horizon_note']}",
+                f"- Strategy style: `{rec['strategy_style']}`",
+                f"- Model score: `{rec['score']}`",
+                f"- Source confidence: `{rec['source_confidence_label']}`",
+                f"- Evidence score: `{rec['evidence_score']}`",
+                f"- Risk score: `{rec['risk_score']}`",
+                "- Reasons:",
             ]
         )
         lines.extend(f"  - {reason}" for reason in rec["reasons"])
-        lines.append("- 风险:")
+        lines.append("- Risks:")
         lines.extend(f"  - {risk}" for risk in rec["risk_notes"])
-        lines.append("- 复核清单:")
+        lines.append("- Review checklist:")
         lines.extend(f"  - {check}" for check in rec["review_checklist"])
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"

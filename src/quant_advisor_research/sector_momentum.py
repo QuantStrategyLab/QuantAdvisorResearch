@@ -31,22 +31,21 @@ class SectorETFSpec:
     ticker: str
     name: str
     sector_en: str
-    sector_zh: str
     exchange: str = DEFAULT_EXCHANGE
 
 
 US_SECTOR_ETFS: tuple[SectorETFSpec, ...] = (
-    SectorETFSpec("XLB", "Materials Select Sector SPDR Fund", "Materials", "原材料"),
-    SectorETFSpec("XLC", "Communication Services Select Sector SPDR Fund", "Communication Services", "通信服务"),
-    SectorETFSpec("XLE", "Energy Select Sector SPDR Fund", "Energy", "能源"),
-    SectorETFSpec("XLF", "Financial Select Sector SPDR Fund", "Financials", "金融"),
-    SectorETFSpec("XLI", "Industrial Select Sector SPDR Fund", "Industrials", "工业"),
-    SectorETFSpec("XLK", "Technology Select Sector SPDR Fund", "Information Technology", "信息技术"),
-    SectorETFSpec("XLP", "Consumer Staples Select Sector SPDR Fund", "Consumer Staples", "必选消费"),
-    SectorETFSpec("XLRE", "Real Estate Select Sector SPDR Fund", "Real Estate", "房地产"),
-    SectorETFSpec("XLU", "Utilities Select Sector SPDR Fund", "Utilities", "公用事业"),
-    SectorETFSpec("XLV", "Health Care Select Sector SPDR Fund", "Health Care", "医疗健康"),
-    SectorETFSpec("XLY", "Consumer Discretionary Select Sector SPDR Fund", "Consumer Discretionary", "可选消费"),
+    SectorETFSpec("XLB", "Materials Select Sector SPDR Fund", "Materials"),
+    SectorETFSpec("XLC", "Communication Services Select Sector SPDR Fund", "Communication Services"),
+    SectorETFSpec("XLE", "Energy Select Sector SPDR Fund", "Energy"),
+    SectorETFSpec("XLF", "Financial Select Sector SPDR Fund", "Financials"),
+    SectorETFSpec("XLI", "Industrial Select Sector SPDR Fund", "Industrials"),
+    SectorETFSpec("XLK", "Technology Select Sector SPDR Fund", "Information Technology"),
+    SectorETFSpec("XLP", "Consumer Staples Select Sector SPDR Fund", "Consumer Staples"),
+    SectorETFSpec("XLRE", "Real Estate Select Sector SPDR Fund", "Real Estate"),
+    SectorETFSpec("XLU", "Utilities Select Sector SPDR Fund", "Utilities"),
+    SectorETFSpec("XLV", "Health Care Select Sector SPDR Fund", "Health Care"),
+    SectorETFSpec("XLY", "Consumer Discretionary Select Sector SPDR Fund", "Consumer Discretionary"),
 )
 
 US_SECTOR_ETF_BY_TICKER: dict[str, SectorETFSpec] = {spec.ticker: spec for spec in US_SECTOR_ETFS}
@@ -394,7 +393,6 @@ def _build_entry(
         "ticker": spec.ticker,
         "name": spec.name,
         "sector_en": spec.sector_en,
-        "sector_zh": spec.sector_zh,
         "exchange": spec.exchange,
         "observations": len(bars),
         "lookback_used": lookback_used,
