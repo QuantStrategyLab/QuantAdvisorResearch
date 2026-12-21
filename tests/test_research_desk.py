@@ -9,7 +9,6 @@ import pytest
 from test_publisher import build_sample_report
 from test_research_sections import _report
 
-from quant_advisor_research._html_renderer import SITE_ASSET_DIR
 from quant_advisor_research.publisher import render_index_html, render_report_html
 from quant_advisor_research.research_desk import (
     card_metrics,
@@ -20,6 +19,7 @@ from quant_advisor_research.research_desk import (
     render_sector_section,
     render_stock_section,
 )
+from quant_advisor_research.site_files import SITE_ASSET_DIR
 
 
 def _entry(ticker: str, sector: str, value: float | None, rank: int | None, shadow: int | None) -> dict:

@@ -24,21 +24,21 @@ from typing import Any
 HORIZONS = ("short", "medium", "long")
 
 _INPUT_LABELS = {
-    "political_events": ("政策事件", "political events"),
-    "political_watchlist": ("政策观察名单", "political watchlist"),
-    "ai_signal": ("AI 信号", "AI signal"),
-    "theme_momentum": ("主题动量", "theme momentum"),
-    "market_confirmation": ("市场确认", "market confirmation"),
+    "political_events": "political events",
+    "political_watchlist": "political watchlist",
+    "ai_signal": "AI signal",
+    "theme_momentum": "theme momentum",
+    "market_confirmation": "market confirmation",
 }
 
 _REQUIRED_INPUT_CHECKS = frozenset(_INPUT_LABELS)
 
 _STATUS_LABELS = {
-    "missing": ("缺失", "missing"),
-    "stale": ("过期", "stale"),
-    "invalid": ("无效", "invalid"),
-    "unknown": ("未知", "unknown"),
-    "unverified": ("未核验", "unverified"),
+    "missing": "missing",
+    "stale": "stale",
+    "invalid": "invalid",
+    "unknown": "unknown",
+    "unverified": "unverified",
 }
 
 
@@ -266,25 +266,18 @@ def empty_recommendation_facts(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _locale(value: str | None) -> str:
-    return "zh" if str(value or "zh").strip().lower().replace("_", "-").startswith("zh") else "en"
-
-
-def _degraded_text(facts: dict[str, Any], *, lang: str) -> str:
-    index = 0 if lang == "zh" else 1
+def _degraded_text(facts: dict[str, Any]) -> str:
     parts = []
     for item in facts["degraded_inputs"]:
-        name = str(item.get("name", ""))
-        status = str(item.get("status", "unknown"))
-        label = _INPUT_LABELS.get(name)
+        label = _INPUT_LABELS.get(str(item.get("name", "")))
         if label is None:
             continue
-        status_label = _STATUS_LABELS.get(status, _STATUS_LABELS["unknown"])[index]
-        parts.append(f"{label[index]}{status_label}" if lang == "zh" else f"{label[index]} {status_label}")
+        status = _STATUS_LABELS.get(str(item.get("status", "unknown")), _STATUS_LABELS["unknown"])
+        parts.append(f"{label} {status}")
     other_count = facts.get("other_degraded_input_count", 0)
     if other_count:
-        parts.append(f"其他输入（{other_count} 项）" if lang == "zh" else f"other inputs ({other_count})")
-    return ("、" if lang == "zh" else ", ").join(parts)
+        parts.append(f"other inputs ({other_count})")
+    return ", ".join(parts)
 
 
 def _score_texts(score: float, threshold: float | None) -> tuple[str, str | None]:
@@ -297,19 +290,7 @@ def _score_texts(score: float, threshold: float | None) -> tuple[str, str | None
     return f"{score:.{precision}f}", f"{threshold:.{precision}f}" if threshold is not None else None
 
 
-def _detail_zh(facts: dict[str, Any]) -> str:
-    score = facts["top_score"]
-    threshold = facts["top_threshold"]
-    if score is not None and threshold is not None:
-        score_text, threshold_text = _score_texts(score, threshold)
-        return f"最高 {score_text} / 门槛 {threshold_text}"
-    if score is not None:
-        score_text, _ = _score_texts(score, None)
-        return f"最高 {score_text}（门槛未记录）"
-    return "最高分未记录"
-
-
-def _detail_en(facts: dict[str, Any]) -> str:
+def _detail(facts: dict[str, Any]) -> str:
     score = facts["top_score"]
     threshold = facts["top_threshold"]
     if score is not None and threshold is not None:
@@ -321,32 +302,11 @@ def _detail_en(facts: dict[str, Any]) -> str:
     return "top score not recorded"
 
 
-def _format_reason_zh(facts: dict[str, Any]) -> str:
+def _format_reason(facts: dict[str, Any]) -> str:
     count = facts["candidate_count"]
-    detail = _detail_zh(facts)
-    scored = f"{count} 个候选已评分" if count is not None else "候选数未记录"
-    degraded = _degraded_text(facts, lang="zh")
-
-    if not facts["inputs_verified"]:
-        head = f"输入降级（{degraded}）" if degraded else "输入状态不完整或未核验"
-        return f"{head}；{scored}，本期结果不作“未达门槛”解读（{detail}）"
-    if not facts["ranking_evidence_complete"]:
-        return f"输入已核验完整，但排名证据不足；{scored}，本期结果不作“未达门槛”解读（{detail}）"
-
-    if count is None:
-        prefix = "候选数未记录"
-    elif facts["all_scores_below_threshold"]:
-        prefix = f"{count} 个候选均未过门槛"
-    else:
-        prefix = f"{count} 个候选均未进入推荐"
-    return f"{prefix}（{detail}）"
-
-
-def _format_reason_en(facts: dict[str, Any]) -> str:
-    count = facts["candidate_count"]
-    detail = _detail_en(facts)
+    detail = _detail(facts)
     scored = f"{count} candidates scored" if count is not None else "candidate count not recorded"
-    degraded = _degraded_text(facts, lang="en")
+    degraded = _degraded_text(facts)
 
     if not facts["inputs_verified"]:
         head = f"degraded inputs ({degraded})" if degraded else "input status is incomplete or unverified"
@@ -366,7 +326,7 @@ def _format_reason_en(facts: dict[str, Any]) -> str:
     return f"{prefix} ({detail})"
 
 
-def _format_standalone_sector_etf_empty_reason(report: dict[str, Any], *, lang: str) -> str | None:
+def _format_standalone_sector_etf_empty_reason(report: dict[str, Any]) -> str | None:
     summary = report.get("summary")
     sector_momentum = report.get("sector_momentum")
     if not (isinstance(summary, dict) and summary.get("source_mode") == "standalone_sector_etf"):
@@ -378,21 +338,17 @@ def _format_standalone_sector_etf_empty_reason(report: dict[str, Any], *, lang: 
     regime = sector_momentum.get("market_regime") or {}
     regime_label = str(regime.get("label") or "insufficient_data")
     if eligible == 0 or regime_label == "insufficient_data":
-        if lang == "zh":
-            return f"行业 ETF 或 SPY 历史行情不足（已覆盖 {eligible}/{universe_size} 个行业，市场状态 {regime_label}），本期结果不作“全行业负趋势”解读"
         return (
             f"US sector ETF or SPY price history is insufficient ({eligible}/{universe_size} sectors priced, "
             f"regime {regime_label}); this result is not a negative-trend conclusion"
         )
-    if lang == "zh":
-        return f"全部 {eligible} 个美股行业 ETF 的 12 个月 TSMOM 均为负趋势（防守姿态，SPY 市场状态 {regime_label}）"
     return (
         f"all {eligible} US sector ETFs are in negative 12-month TSMOM trend "
         f"(defensive posture; SPY regime {regime_label})"
     )
 
 
-def format_empty_recommendation_reason(report: dict[str, Any], *, lang: str | None = "zh") -> str:
+def format_empty_recommendation_reason(report: dict[str, Any]) -> str:
     """Format the reason without the "no recommendation" prefix.
 
     Returns an empty string when the report does not record a final list: an
@@ -401,22 +357,18 @@ def format_empty_recommendation_reason(report: dict[str, Any], *, lang: str | No
 
     if not final_decisions_recorded(report):
         return ""
-    locale = _locale(lang)
-    standalone_reason = _format_standalone_sector_etf_empty_reason(report, lang=locale)
+    standalone_reason = _format_standalone_sector_etf_empty_reason(report)
     if standalone_reason is not None:
         return standalone_reason
-    facts = empty_recommendation_facts(report)
-    return _format_reason_zh(facts) if locale == "zh" else _format_reason_en(facts)
+    return _format_reason(empty_recommendation_facts(report))
 
 
-def format_empty_recommendation_line(report: dict[str, Any], *, lang: str | None = "zh") -> str:
+def format_empty_recommendation_line(report: dict[str, Any]) -> str:
     """Format the complete one-line explanation used by every channel."""
 
     if not final_decisions_recorded(report):
         # Preserve the legacy one-line status when the final list is unrecorded;
         # never invent a candidate count for a report without final decisions.
-        return "本期推荐：暂无" if _locale(lang) == "zh" else "Recommendations: none for this period"
-    reason = format_empty_recommendation_reason(report, lang=lang)
-    if _locale(lang) == "zh":
-        return f"本期推荐：暂无 — {reason}"
+        return "Recommendations: none for this period"
+    reason = format_empty_recommendation_reason(report)
     return f"Recommendations: none for this period — {reason}"

@@ -17,10 +17,10 @@ from .market_confirmation import (
 )
 
 
-HORIZON_LABELS_ZH = {
-    "short": "短线",
-    "medium": "中线",
-    "long": "长线",
+HORIZON_LABELS = {
+    "short": "Short term",
+    "medium": "Medium term",
+    "long": "Long term",
 }
 MIN_MATURITY_TRADING_DAYS = {"short": 10, "medium": 10, "long": 252}
 MAX_START_BAR_DELAY_DAYS = 7
@@ -327,7 +327,7 @@ def summarize_items(items: list[dict[str, Any]], *, benchmark: str = "SPY") -> d
             reverse=True,
         )
         by_horizon[horizon] = {
-            "label": HORIZON_LABELS_ZH[horizon],
+            "label": HORIZON_LABELS[horizon],
             "item_count": len(horizon_items),
             "evaluated_count": len(horizon_evaluated),
             "sample_size": len(horizon_evaluated),

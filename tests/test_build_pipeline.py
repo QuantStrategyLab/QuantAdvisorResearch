@@ -131,7 +131,7 @@ def test_build_advisory_artifacts_builds_market_report_and_site(tmp_path: Path) 
         recommendation_review=True,
         site_output_dir=tmp_path / "site",
         site_url="https://example.invalid/advisor",
-        feed_title="智慧投顾研究系统",
+        feed_title="Advisory Research",
     )
 
     assert result.report_json.exists()
@@ -164,7 +164,7 @@ def test_archive_backfill_discovers_dedupes_and_publishes_reports(tmp_path: Path
         report_paths=reports,
         output_dir=tmp_path / "site",
         site_url="https://example.invalid/advisor",
-        feed_title="智慧投顾研究系统",
+        feed_title="Advisory Research",
     )
     assert written
     assert (tmp_path / "site" / "archive.html").exists()

@@ -317,7 +317,7 @@ def test_multi_horizon_card_ids_and_aria_references_are_unique() -> None:
             "name": "Micron Technology",
             "primary_horizon": "medium",
             "primary_horizon_label": "Medium",
-            "primary_horizon_window": "2-12周",
+            "primary_horizon_window": "2-12 weeks",
             "combined_score": 0.9,
             "source_score": 0.1,
             "momentum_score": 0.9,

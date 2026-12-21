@@ -319,13 +319,13 @@ def test_forward_review_ledger_reports_beat_spy_rate_mean_excess_and_matured_wee
                             "symbol": "XLK",
                             "name": "Tech",
                             "primary_horizon": "medium",
-                            "primary_horizon_label": "中线",
+                            "primary_horizon_label": "Medium term",
                         },
                         {
                             "symbol": "XLE",
                             "name": "Energy",
                             "primary_horizon": "medium",
-                            "primary_horizon_label": "中线",
+                            "primary_horizon_label": "Medium term",
                         },
                     ]
                 },
@@ -344,7 +344,7 @@ def test_forward_review_ledger_reports_beat_spy_rate_mean_excess_and_matured_wee
                 "sector_momentum": {"model_primary": "tsmom_12m"},
                 "final_decisions": {
                     "recommendations": [
-                        {"symbol": "XLK", "name": "Tech", "primary_horizon": "medium", "primary_horizon_label": "中线"},
+                        {"symbol": "XLK", "name": "Tech", "primary_horizon": "medium", "primary_horizon_label": "Medium term"},
                     ]
                 },
             }
@@ -405,7 +405,7 @@ def test_v2_review_enforces_strict_next_day_aligned_dates_v2_isolation_and_iso_w
                             "symbol": "XLK",
                             "name": "Tech",
                             "primary_horizon": "medium",
-                            "primary_horizon_label": "中线",
+                            "primary_horizon_label": "Medium term",
                             "tsmom_12m": 0.2,
                         }
                     ]
@@ -430,7 +430,7 @@ def test_v2_review_enforces_strict_next_day_aligned_dates_v2_isolation_and_iso_w
                             "symbol": "XLK",
                             "name": "Tech",
                             "primary_horizon": "medium",
-                            "primary_horizon_label": "中线",
+                            "primary_horizon_label": "Medium term",
                             "tsmom_12m": 0.2,
                         }
                     ]
@@ -449,7 +449,7 @@ def test_v2_review_enforces_strict_next_day_aligned_dates_v2_isolation_and_iso_w
                 "cadence": "weekly",
                 "final_decisions": {
                     "recommendations": [
-                        {"symbol": "MU", "name": "Micron", "primary_horizon": "medium", "primary_horizon_label": "中线"}
+                        {"symbol": "MU", "name": "Micron", "primary_horizon": "medium", "primary_horizon_label": "Medium term"}
                     ]
                 },
             }
@@ -563,9 +563,9 @@ def test_empty_cache_and_all_negative_trend_reasons_are_accurate(tmp_path: Path)
     )
     neg_report = json.loads(neg_res.report_json.read_text(encoding="utf-8"))
     assert neg_report["final_decisions"]["recommendations"] == []
-    neg_reason = format_empty_recommendation_reason(neg_report, lang="zh")
-    assert "负趋势" in neg_reason
-    assert "AI 信号" not in neg_reason
+    neg_reason = format_empty_recommendation_reason(neg_report)
+    assert "negative 12-month TSMOM trend" in neg_reason
+    assert "AI signal" not in neg_reason
 
 
 def test_pipeline_locks_existing_as_of_preserves_archive_top3_and_latest_does_not_regress(
@@ -690,7 +690,6 @@ def test_standalone_reason_displays_20d_vol_and_disclaimer_en_method_link() -> N
                 {
                     "ticker": "XLE",
                     "name": "Energy Select Sector SPDR Fund",
-                    "sector_zh": "能源",
                     "tsmom_12m": 0.409,
                     "positive_trend": True,
                     "residual_momentum_score": -1.06,

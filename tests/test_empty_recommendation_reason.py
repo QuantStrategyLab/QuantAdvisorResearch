@@ -107,12 +107,12 @@ def test_non_empty_picks_without_horizon_display_data_stay_non_empty() -> None:
     validate_advisory_report(trimmed)
 
     report_page = render_report_html(trimmed)
-    assert "本期推荐：暂无" not in report_page
-    assert "本期三个周期均未产生合格推荐" not in report_page
+    assert "Recommendations: none for this period" not in report_page
+    assert "No horizon produced a qualifying recommendation" not in report_page
 
     homepage = render_index_html([trimmed], now=dt.datetime(2026, 5, 31, tzinfo=dt.UTC))
-    assert "本期推荐：暂无" not in homepage
-    assert "本期三个周期均未产生合格推荐" not in homepage
+    assert "Recommendations: none for this period" not in homepage
+    assert "No horizon produced a qualifying recommendation" not in homepage
 
 
 def test_candidate_count_uses_pretruncation_final_gate_set() -> None:
@@ -120,9 +120,9 @@ def test_candidate_count_uses_pretruncation_final_gate_set() -> None:
 
     report = _complete_inputs(_empty_report())
     line = format_empty_recommendation_line(report)
-    assert "13 个候选均未过门槛" in line
-    assert "8 个候选" not in line
-    assert "10 个候选" not in line
+    assert "13 candidates screened; all remained below the gate" in line
+    assert " 8 candidates" not in line
+    assert "10 candidates" not in line
 
     base_candidates = [{"symbol": f"BASE{index}"} for index in range(3)]
     theme_momentum = {
@@ -146,10 +146,10 @@ def test_empty_without_complete_ranking_evidence_does_not_claim_all_below_gate()
     report["final_decisions"]["horizon_rankings"] = {}
 
     line = format_empty_recommendation_line(report)
-    assert "均未过门槛" not in line
-    assert "排名证据不足" in line
-    assert "本期结果不作“未达门槛”解读" in line
-    assert "最高 0.390 / 门槛 0.600" in line
+    assert "all remained below the gate" not in line
+    assert "ranking evidence is incomplete" in line
+    assert "this result is not evidence that signals failed the gate" in line
+    assert "top 0.390 / gate 0.600" in line
 
     # The page's own caveat makes the same claim, so the two cannot disagree.
     page = render_report_html(report)
@@ -165,9 +165,9 @@ def test_empty_with_a_score_above_its_gate_says_none_entered() -> None:
     }
 
     line = format_empty_recommendation_line(report)
-    assert "13 个候选均未进入推荐" in line
-    assert "均未过门槛" not in line
-    assert "最高 0.810 / 门槛 0.600" in line
+    assert "13 candidates screened; none entered the recommendation list" in line
+    assert "all remained below the gate" not in line
+    assert "top 0.810 / gate 0.600" in line
 
 
 def test_freshness_invalid_wins_over_available_input_check() -> None:
@@ -180,8 +180,8 @@ def test_freshness_invalid_wins_over_available_input_check() -> None:
     }
 
     line = format_empty_recommendation_line(report)
-    assert "输入降级（主题动量过期）" in line
-    assert "均未过门槛" not in line
+    assert "degraded inputs (theme momentum stale)" in line
+    assert "all remained below the gate" not in line
     assert empty_recommendation_facts(report)["degraded_inputs"] == [
         {"name": "theme_momentum", "status": "stale"}
     ]
@@ -198,8 +198,8 @@ def test_score_precision_keeps_a_sub_gate_gap_visible() -> None:
     }
 
     line = format_empty_recommendation_line(report)
-    assert "最高 0.599 / 门槛 0.600" in line
-    assert "0.60 / 门槛 0.60" not in line
+    assert "top 0.599 / gate 0.600" in line
+    assert "0.60 / gate 0.60 " not in line
 
 
 
@@ -215,13 +215,13 @@ def test_above_gate_reason_and_page_caveat_agree() -> None:
     validate_advisory_report(report)
 
     line = format_empty_recommendation_line(report)
-    assert "13 个候选均未进入推荐" in line
-    assert "均未过门槛" not in line
+    assert "13 candidates screened; none entered the recommendation list" in line
+    assert "all remained below the gate" not in line
 
     report_page = render_report_html(report)
     homepage = render_index_html([report], now=dt.datetime(2026, 5, 31, tzinfo=dt.UTC))
     for page in (report_page, homepage):
-        assert format_empty_recommendation_line(report, lang="en") in page
+        assert format_empty_recommendation_line(report) in page
         assert "signals did not meet the gate" not in page
 
 
