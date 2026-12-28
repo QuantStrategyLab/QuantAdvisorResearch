@@ -12,7 +12,7 @@ import html
 import re
 from typing import Any
 
-from .research_render import ETF_HEADER, _degradation_lines, _etf_rows, _method_lines, _time_lines
+from .research_render import COSTS_NOTE, _degradation_lines, _etf_rows, _method_lines, _time_lines
 from .research_sections import DISCLAIMER
 
 # A gap this wide between the two rankings is reported as a disagreement.
@@ -41,6 +41,9 @@ _SECTOR_NAMES = {
 _POOL_NAMES = {"curated_fallback": "Fallback list", "r1000_snapshot": "Russell 1000 snapshot"}
 _PERCENT = r"([+-]\d+(?:\.\d+)?%|n/a)"
 _NEWS_PREFIX = "News headline: "
+# Column names of the sector table for screen readers, in the words of the visible chart.
+_SECTOR_HEADER = ["Ticker", "Sector", "12-month return", "Main screen rank", "Second model score", "Second model rank"]
+_NO_STOCKS_TEXT = "No stock passed the checks for the watchlist this period."
 
 
 def _e(value: Any) -> str:
@@ -81,7 +84,7 @@ def format_minute(value: Any) -> str:
     return f"{format_day(moment.date().isoformat())}, {moment:%H:%M} UTC"
 
 
-def _is_number(value: Any) -> bool:
+def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
@@ -90,19 +93,19 @@ def _signed(text: str) -> str:
     return _e(text.replace("-", "−", 1) if text.startswith("-") else text)
 
 
-def _sector_names(entry: dict[str, Any]) -> tuple[str, str]:
+def sector_names(entry: dict[str, Any]) -> tuple[str, str]:
     sector = str(entry.get("sector") or entry.get("ticker") or "")
     return _SECTOR_NAMES.get(sector, (sector, ""))
 
 
-def _ranked_entries(etf: dict[str, Any]) -> list[dict[str, Any]]:
+def ranked_entries(etf: dict[str, Any]) -> list[dict[str, Any]]:
     """Primary rank first, then unranked sectors by return, then those without a return."""
 
     def key(item: dict[str, Any]) -> tuple[int, float, str]:
         value = item.get("tsmom_12m")
         if item.get("tsmom_rank"):
             return (0, float(item["tsmom_rank"]), str(item["ticker"]))
-        if _is_number(value):
+        if is_number(value):
             return (1, -float(value), str(item["ticker"]))
         return (2, 0.0, str(item["ticker"]))
 
@@ -110,11 +113,11 @@ def _ranked_entries(etf: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def desk_headline(sections: dict[str, Any]) -> str:
-    entries = _ranked_entries(sections["etf_section"])
+    entries = ranked_entries(sections["etf_section"])
     leader = entries[0] if entries and entries[0].get("tsmom_rank") else None
     if leader is None:
         return "No sector ETF has a positive full-year trend"
-    base = f"{_sector_names(leader)[0]} leads the sector screen"
+    base = f"{sector_names(leader)[0]} leads the sector screen"
     shadow = leader.get("residual_momentum_rank")
     if not shadow:
         return base
@@ -125,7 +128,7 @@ def desk_headline(sections: dict[str, Any]) -> str:
 
 
 def _market_sentence(regime: dict[str, Any], breadth: Any) -> str:
-    share = f"{breadth * 100:.0f}% of the stocks screened trade above" if _is_number(breadth) else ""
+    share = f"{breadth * 100:.0f}% of the stocks screened trade above" if is_number(breadth) else ""
     above = regime.get("above_sma200")
     if not isinstance(above, bool):
         return f"{share} their 200-day average." if share else ""
@@ -136,7 +139,7 @@ def _market_sentence(regime: dict[str, Any], breadth: Any) -> str:
 def _watchlist_sentence(cards: list[dict[str, Any]]) -> str:
     count = len(cards)
     if not count:
-        return "No stock met the observation gates this period."
+        return _NO_STOCKS_TEXT
     text = f"{number_word(count).capitalize()} {'stock is' if count == 1 else 'stocks are'} on the watchlist"
     evidence = "a filing or official item from the last 90 days"
     unfiled = sum(any(NO_FILING_TEXT in str(risk.get("text")) for risk in card["risks"]) for card in cards)
@@ -156,16 +159,18 @@ def desk_standfirst(sections: dict[str, Any]) -> str:
     return " ".join(sentence for sentence in sentences if sentence)
 
 
-def render_desk_lead(report: dict[str, Any], aside_html: str) -> str:
+def render_desk_lead(report: dict[str, Any], sentences: tuple[str, ...], aside_html: str) -> str:
     sections = report["research_sections"]
+    opening = "".join(f"<p>{_e(sentence)}</p>" for sentence in sentences)
     return (
         f'<div class="desk-lead"><div><h1>{_e(desk_headline(sections))}</h1>'
-        f'<p class="standfirst">{_e(desk_standfirst(sections))}</p></div>{aside_html}</div>'
+        f'<div class="standfirst">{opening}</div>'
+        f'<p class="desk-note">{_e(desk_standfirst(sections))}</p></div>{aside_html}</div>'
     )
 
 
 def _rank_row(entry: dict[str, Any], rank: Any, hot: set[str]) -> str:
-    full, short = _sector_names(entry)
+    full, short = sector_names(entry)
     css = "rk hot" if entry["ticker"] in hot else "rk"
     short_html = f'<span class="short">{_e(short)}</span>' if short else ""
     return f'<div class="{css}"><i>{_e(rank or "–")}</i><b>{_e(entry["ticker"])}</b>{short_html}<span class="full">{_e(full)}</span></div>'
@@ -195,14 +200,14 @@ def _data_table(header: list[str], rows: list[list[str]], caption: str) -> str:
 
 def _return_bars(entries: list[dict[str, Any]]) -> str:
     """One bar per sector on a shared scale; a sector without a return has no bar."""
-    values = [float(item["tsmom_12m"]) for item in entries if _is_number(item.get("tsmom_12m"))]
+    values = [float(item["tsmom_12m"]) for item in entries if is_number(item.get("tsmom_12m"))]
     high, low = max([0.0, *values]), min([0.0, *values])
     span = (high - low) or 1.0
     zero = -low / span * 100
     bars = []
     for item in entries:
         value = item.get("tsmom_12m")
-        if not _is_number(value):
+        if not is_number(value):
             bars.append('<div class="rk bar"><em style="--e:0">n/a</em></div>')
             continue
         width = abs(float(value)) / span * 100
@@ -240,7 +245,7 @@ def _sector_notes(etf: dict[str, Any]) -> str:
 
 
 def render_sector_section(etf: dict[str, Any]) -> str:
-    entries = _ranked_entries(etf)
+    entries = ranked_entries(etf)
     shadow_order = sorted(
         entries, key=lambda item: (item.get("residual_momentum_rank") or len(entries) + 1, str(item["ticker"]))
     )
@@ -255,7 +260,7 @@ def render_sector_section(etf: dict[str, Any]) -> str:
         '<h2 id="etf-h">Sectors: two models compared</h2>'
         "<p>The main screen ranks sector ETFs by 12-month return. The second model strips out what the wider market "
         'explains. <span class="steep">A steep line means they disagree.</span></p></div>'
-        f"{_data_table(ETF_HEADER, _etf_rows(etf), 'Sector ETFs ranked by both models')}"
+        f"{_data_table(_SECTOR_HEADER, _etf_rows(etf), 'Sector ETFs ranked by both models')}"
         '<div class="ranks" aria-hidden="true">'
         '<div class="ranks-key">Main screen</div><div class="ranks-key">12-month return</div>'
         '<div class="ranks-key lines"></div><div class="ranks-key other">Second model</div>'
@@ -322,29 +327,52 @@ def _source_line(items: list[dict[str, Any]], label: str) -> str:
     return "; ".join(parts)
 
 
-def _stock_case(card: dict[str, Any]) -> str:
+def _plain_risk(text: str, section: dict[str, Any]) -> str:
+    """Market breadth with its recorded figure; every other risk text is already plain."""
+    if not text.startswith("Market breadth is weak"):
+        return text.removeprefix("Negative item: ")
+    breadth = (section.get("breadth_defense") or {}).get("breadth")
+    if not is_number(breadth):
+        return "Market breadth is weak."
+    return f"Market breadth is weak: {breadth * 100:.0f}% of the stocks screened trade above their 200-day average."
+
+
+def _figures_line(card: dict[str, Any], metrics: dict[str, str]) -> str:
+    """The figures of the wide columns in words, because a phone hides those columns."""
+    parts = [
+        ("return over the 12 months to a month ago", metrics["momentum"]),
+        ("price against its 200-day average", metrics["gap"]),
+        ("63-day volatility at a yearly rate", metrics["volatility"]),
+    ]
+    facts = "; ".join(f"{label} {_signed(value)}" for label, value in parts if value != "n/a")
+    return f"<p><b>{_e(card['name'])}</b>{': ' if facts else ''}{facts}.</p>"
+
+
+def _stock_case(card: dict[str, Any], section: dict[str, Any], metrics: dict[str, str]) -> str:
     events = [item for item in card["reasons"] if item.get("factor") == "events"]
     computed = [item for item in card["reasons"] if item.get("factor") != "events"]
     news = "".join(
         f"<li>{_linked(str(item['text']).removeprefix(_NEWS_PREFIX), item)}</li>" for item in events
     ) or "<li>No event was collected for this stock.</li>"
     against = "".join(
-        f"<li>{_linked(str(item['text']).removeprefix('Negative item: '), item)}</li>" for item in card["risks"]
+        f"<li>{_linked(_plain_risk(str(item['text']), section), item)}</li>" for item in card["risks"]
     ) or "<li>No risk was recorded for this stock.</li>"
-    numbers = "".join(f"<p>{_e(item['text'])}</p>" for item in computed)
+    details = "".join(f"<p>{_e(item['text'])}</p>" for item in computed)
     if computed:
-        numbers += f"<p>Source: {_e(_source_line(computed, 'computed'))}.</p>"
+        details += f"<p>Source: {_e(_source_line(computed, 'computed'))}.</p>"
     if events:
-        numbers += f"<p>Headlines: {_e(_source_line(events, 'first seen'))}.</p>"
+        details += f"<p>Headlines: {_e(_source_line(events, 'first seen'))}.</p>"
+    if details:
+        details = f"<details><summary>Calculation details and sources</summary>{details}</details>"
     label = f"{card['action_label']}, score {card['score']:.2f}, as of {format_day(card['as_of'])}."
     return (
         f'<div class="case-grid"><div><h3>In the news</h3><ul>{news}</ul></div>'
         f'<div><h3>Against it</h3><ul>{against}</ul></div>'
-        f'<div class="case-numbers"><p>{_e(label)}</p>{numbers}</div></div>'
+        f'<div class="case-numbers">{_figures_line(card, metrics)}<p>{_e(label)}</p>{details}</div></div>'
     )
 
 
-def _stock_rows(card: dict[str, Any]) -> str:
+def _stock_rows(card: dict[str, Any], section: dict[str, Any]) -> str:
     metrics = card_metrics(card)
 
     def cell(name: str, css: str = "") -> str:
@@ -352,13 +380,16 @@ def _stock_rows(card: dict[str, Any]) -> str:
         classes = " ".join(part for part in (css, "neg" if value.startswith("-") else "") if part)
         return f'<td{f" class={chr(34)}{classes}{chr(34)}" if classes else ""}>{_signed(value)}</td>'
 
+    watch = _e(_watch_for(card))
+    # Phones hide the last column, so the same text gets a line of its own there.
+    watch_line = f'<tr class="watch-line narrow"><td colspan="8">Watch for: {watch}</td></tr>' if watch else ""
     row_id = "case-" + re.sub(r"[^A-Za-z0-9]+", "-", str(card["ticker"]))
     return (
         f'<tr class="stock"><th scope="row" class="l"><button type="button" aria-controls="{row_id}">{_e(card["ticker"])} '
         f'<span>{_e(card["name"])}</span></button></th><td>{card["score"]:.2f}</td>'
         f'{cell("vs_spy_20d")}{cell("vs_spy_63d")}{cell("momentum", "wide")}{cell("gap", "wide")}'
-        f'{cell("volatility", "wide")}<td class="watch wide">{_e(_watch_for(card))}</td></tr>'
-        f'<tr class="case" id="{row_id}"><td colspan="8">{_stock_case(card)}</td></tr>'
+        f'{cell("volatility", "wide")}<td class="watch wide">{watch}</td></tr>{watch_line}'
+        f'<tr class="case" id="{row_id}"><td colspan="8">{_stock_case(card, section, metrics)}</td></tr>'
     )
 
 
@@ -368,7 +399,7 @@ def render_stock_section(section: dict[str, Any]) -> str:
     if not cards:
         return (
             f'{head}<h2 id="stock-h">No stocks on the watchlist</h2>'
-            "<p>No stock met the observation gates this period.</p></div></section>"
+            f"<p>{_NO_STOCKS_TEXT}</p></div></section>"
         )
     noun = "stock" if len(cards) == 1 else "stocks"
     groups = []
@@ -378,15 +409,15 @@ def render_stock_section(section: dict[str, Any]) -> str:
         if members:
             window = str(members[0].get("horizon_window") or "").replace("-", "–")
             groups.append(f'<tr class="hz"><th colspan="8" scope="colgroup">{label} <span>{_e(window)}</span></th></tr>')
-            groups.extend(_stock_rows(card) for card in members)
+            groups.extend(_stock_rows(card, section) for card in members)
     benchmark = _e(section.get("benchmark") or "SPY")
     return (
         f'{head}<h2 id="stock-h">{number_word(len(cards)).capitalize()} {noun} to read about</h2>'
-        "<p>Ranked by score within each horizon. This is a reading list, not a buy list. Open a row for the headlines "
-        "and risks behind it.</p></div>"
+        "<p>Ranked by score within each time frame. This is a reading list, not a buy list. Open a row for the headlines "
+        'and risks behind it<span class="narrow">, and for the company name and the figures that do not fit here</span>.</p></div>'
         '<table class="stocks"><thead><tr><th scope="col" class="l">Stock</th><th scope="col">Score</th>'
         f'<th scope="col">20 days<br>vs {benchmark}</th><th scope="col">63 days<br>vs {benchmark}</th>'
-        '<th scope="col" class="wide">12–1 month<br>momentum</th><th scope="col" class="wide">Gap to<br>200-day avg</th>'
+        '<th scope="col" class="wide">12 months to<br>a month ago</th><th scope="col" class="wide">Gap to<br>200-day avg</th>'
         '<th scope="col" class="wide">63-day<br>volatility</th><th scope="col" class="watch wide">Watch for</th></tr></thead>'
         f'<tbody>{"".join(groups)}</tbody></table></section>'
     )
@@ -407,11 +438,23 @@ def data_rows(sections: dict[str, Any]) -> list[tuple[str, str, bool]]:
 
 
 def render_method_notes(sections: dict[str, Any], *, published_at: str | None = None) -> str:
-    lines = _time_lines(sections, published_at) + _method_lines(sections) + _degradation_lines(sections)
+    """Plain notes in the open; model names and per-symbol diagnostics stay folded."""
+    plain = [
+        *_time_lines(sections, published_at),
+        "A sector fund with less than a full year of prices is not ranked.",
+        COSTS_NOTE,
+        _degradation_lines(sections)[0],
+    ]
+    technical = [line for line in _method_lines(sections) if line != COSTS_NOTE]
+    technical += _degradation_lines(sections)[1:]
+
+    def items(lines: list[str]) -> str:
+        return f'<ul class="plain">{"".join(f"<li>{_e(line)}</li>" for line in lines)}</ul>'
+
     return (
-        '<div id="method-quality"><h2>Method and data quality</h2><ul class="plain">'
-        + "".join(f"<li>{_e(line)}</li>" for line in lines)
-        + f"</ul><p>{_e(DISCLAIMER)}.</p></div>"
+        f'<div id="method-quality"><h2>Method and data quality</h2>{items(plain)}'
+        f"<details><summary>Technical details</summary>{items(technical)}</details>"
+        f"<p>{_e(DISCLAIMER)}.</p></div>"
     )
 
 

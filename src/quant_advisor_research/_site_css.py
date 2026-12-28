@@ -245,6 +245,8 @@ DESK_CSS = """
     .desk-lead { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 64px; padding-bottom: 52px; }
     .desk-lead h1 { font-size: clamp(34px, 4.6vw, 62px); line-height: 1.02; margin: 0; }
     .standfirst { font: 400 21px/1.45 var(--serif); margin: 20px 0 0; max-width: 64ch; text-wrap: pretty; }
+    .standfirst p { margin: 0 0 .55em; }
+    .narrow { display: none; }
     .verdicts { align-self: start; border-top: 1px solid var(--ink); font-size: 15px; }
     .verdicts h2 { font-size: 16px; letter-spacing: -.01em; padding: 10px 0 8px; }
     .verdicts dl { margin: 0; }
@@ -296,6 +298,9 @@ DESK_CSS = """
     .case-grid li { padding: 5px 0; }
     .case-numbers { grid-column: 1 / -1; font-size: 14px; color: var(--ink-2); }
     .case-numbers p { margin: 0 0 4px; }
+    .desk summary { cursor: pointer; padding: 10px 0; color: var(--ink-2); }
+    .stocks tr.watch-line td { height: auto; border: 0; padding: 0 0 12px 17px; text-align: left; white-space: normal;
+      font-size: 14px; line-height: 1.35; color: var(--ink-2); }
 
     .desk-notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 40px 64px; }
     .rows { list-style: none; margin: 12px 0 0; padding: 0; }
@@ -318,6 +323,7 @@ SITE_MEDIA_CSS = """
       .desk-lead, .desk-head, .desk-notes { grid-template-columns: minmax(0, 1fr); }
       .desk-lead { gap: 32px; padding-bottom: 40px; }
       .stocks .wide { display: none; }
+      tr.narrow { display: table-row; } span.narrow { display: inline; }
       .ranks { --k: .52; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) 82px; }
       .ranks .lines, .ranks .other { display: none; }
       .ranks .second { display: block; text-align: right; }
@@ -344,6 +350,7 @@ SITE_MEDIA_CSS = """
       .stocks .l, .stocks .hz th { padding-left: 0; }
       .stocks button span { display: none; }
       .stocks tr.case td { padding-left: 0; }
+      .stocks tr.watch-line td { padding-left: 17px; }
       .case-grid { grid-template-columns: minmax(0, 1fr); }
       /* Tables become stacked label/value rows; no horizontal scrolling. */
       table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

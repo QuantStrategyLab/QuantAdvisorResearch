@@ -68,7 +68,7 @@ def test_confidence_trend_renders_at_three_or_more_points() -> None:
 
     assert conclusions.count('<figure class="sparkline"') == 3
     assert conclusions.count('class="sparkline-svg"') == 3
-    assert "aria-label=\"Best score over the last 3 issues, gate 0.55\"" in conclusions
+    assert "aria-label=\"Best score over the last 3 issues, minimum score 0.55\"" in conclusions
     assert "this issue" in conclusions and "this issue" in conclusions
     medium_points = re.findall(r'<polyline class="sparkline-line" points="([^"]+)"', conclusions)[1]
     ys = [float(pair.split(",")[1]) for pair in medium_points.split()]

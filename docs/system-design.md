@@ -20,6 +20,19 @@ Both are research views. Cards carry cited reasons, risks, horizon and as-of tim
 Each page and the RSS items carry the line: "Research only, not investment advice, not a
 trading instruction".
 
+## Words on the page
+
+The page uses plain words. The technical terms stay in this document and in the folded details.
+
+| On the page | Technical term |
+|---|---|
+| Time frame (long, medium, short) | Horizon |
+| Minimum score | Score gate or threshold |
+| Main screen | Primary model, 12-month time-series momentum (TSMOM) |
+| Second model, its score and rank | Residual momentum shadow model: residual score and shadow rank |
+| 12 months to a month ago | 12-1 momentum |
+| Market breadth is weak | Breadth defense, state `soft_defense` or `hard_defense` |
+
 ## Data flow
 
 ```text

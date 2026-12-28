@@ -74,7 +74,7 @@ def test_standfirst_counts_missing_filings_and_omits_unrecorded_facts() -> None:
     sections["etf_section"]["market_regime"] = {}
     sections["stock_section"]["breadth_defense"] = {"state": "unknown", "breadth": None}
     sections["stock_section"]["cards"] = []
-    assert desk_standfirst(sections) == "No stock met the observation gates this period."
+    assert desk_standfirst(sections) == "No stock passed the checks for the watchlist this period."
 
 
 def test_unranked_sectors_show_no_rank_and_no_bar() -> None:
@@ -138,7 +138,7 @@ def test_stock_cases_are_readable_without_scripting() -> None:
 def test_empty_watchlist_has_no_table() -> None:
     section = {**_sections()["stock_section"], "cards": []}
     page = render_stock_section(section)
-    assert "No stock met the observation gates this period." in page and "<table" not in page
+    assert "No stock passed the checks for the watchlist this period." in page and "<table" not in page
 
 
 def test_research_issue_pages_have_one_h1_unique_ids_and_live_anchors() -> None:
@@ -148,16 +148,16 @@ def test_research_issue_pages_have_one_h1_unique_ids_and_live_anchors() -> None:
         ids = re.findall(r'\bid="([^"]+)"', page)
         assert len(ids) == len(set(ids))
         assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
-        assert "Conclusions by horizon" in page
+        assert "Conclusions by time frame" in page
         assert "Valid until" in page
 
 
-def test_research_index_keeps_the_expired_notice() -> None:
+def test_research_index_warns_about_an_overdue_issue() -> None:
     report = _research_report()
     report["expires_at"] = "2020-01-01T00:00:00Z"
     page = render_index_html([report])
-    assert '<div class="notice n-warn" role="note" data-when-expired>' in page
-    assert "No current report is available." in page
+    assert '<div class="notice n-warn" role="note" data-when-overdue>' in page
+    assert "This issue is old, and the next one is overdue." in page
 
 
 def test_every_issue_page_carries_one_expiry_marker_for_the_script() -> None:
@@ -166,7 +166,8 @@ def test_every_issue_page_carries_one_expiry_marker_for_the_script() -> None:
         report["expires_at"] = "2026-11-07T06:00:00Z"
         for page in (render_index_html([report]), render_report_html(report)):
             assert page.count('<span data-expires="2026-11-07T06:00:00Z"></span>') == 1
-            assert "data-when-expired" in page.split("<script>")[0]
+            body = page.split("<script>")[0]
+            assert "data-when-overdue" in body or "data-when-expired" in body
 
 
 def test_unknown_input_names_are_not_echoed_in_the_data_notes() -> None:
