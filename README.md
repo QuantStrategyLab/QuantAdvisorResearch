@@ -1,75 +1,77 @@
 # QuantAdvisorResearch
 
-Research publishing system that turns public web and RSS evidence into traceable advisory reports.
+QuantAdvisorResearch publishes a weekly sector ETF screen, a stock watchlist
+and a monthly review. Readers can follow the static site or its RSS feed.
 
 ## Status
 
-Experimental. Use at your own risk. This project is not financial advice and
-does not guarantee any trading result. Its outputs are research evidence, not
-trading instructions.
+The reports are experimental research for a general audience. They provide
+no investment advice or guarantee of future results.
 
 ## What this is
 
-QuantAdvisorResearch is a reading-only research desk, like a markets section. Each week it
-publishes a sector-ETF momentum screen and a multi-indicator stock watchlist (events, theme momentum, quant base, price confirmation) as a static
-site and RSS feed, plus a monthly follow-up review. It is deterministic, uses free public
-price data and makes no LLM calls. It is isolated from the trading systems and is meant to
-be read, not to drive trades. See [`docs/research-sections.md`](docs/research-sections.md).
+Software runs one portfolio. The core follows frozen monthly fund allocation
+rules called V2 in code. Two small, fixed shares go to intraday trading and
+one trend-following fund. The intraday component uses leveraged ETFs to go
+long or short the Nasdaq 100 and closes its positions every evening.
+
+This repository supplies public research alongside that portfolio. The weekly
+job also produces a read-only research snapshot for the settings console.
 
 ## What this is not
 
-It does not place broker orders. It does not change allocations. It does not
-produce automatic trading instructions or auto-approvals, and its reports are
-not investment advice.
+Never connect this publisher to a broker, read account data, set portfolio
+weights, submit orders or authorize trades. A deterministic gate controls
+each component's lane. Off disables it, shadow records only, paper uses
+the broker's practice account and live permits real trading. AI review
+is advisory.
 
 ## Quick start
 
-Requires Python 3.11 or newer.
+Use Python 3.11 or newer in a virtual environment. Run from the repository root.
 
 ```bash
 python -m pip install -e '.[test]'
 python -m pytest -q
 ```
 
-The build and publish entry points print usage and required arguments when run
-with `--help`:
+Build a local report and site with synthetic prices. Leave the optional
+snapshot and model settings unset. Use a closed UTC date and a fresh directory.
 
 ```bash
-qar-build-advisory-artifacts --help
-qar-build-advisory-report --help
-qar-publish-advisory-site --help
+qar-run-cross-repo-smoke --as-of 2026-06-20 --work-dir data/output/smoke
 ```
+
+Open `data/output/smoke/site/index.html`. The report and manifest are in
+`data/output/smoke/artifacts/`. The smoke command does not deploy anything.
 
 ## Configuration
 
-| Variable | Required | Default | Purpose |
-|---|---|---|---|
-| `MARKET_DATA_PROXY_URLS` | No | none | Repository variable: optional public proxies for free price fetches. |
-| `MARKET_DATA_PROXY_POOL_URL` | No | none | Repository variable: optional text URL listing proxies. |
+`qar-build-advisory-artifacts --help` lists the inputs for a regular build.
+It fetches public data by default. The scheduled jobs can use the repository
+variables `MARKET_DATA_PROXY_URLS` and `MARKET_DATA_PROXY_POOL_URL` for price
+requests. Weekly builds also accept an optional `QAR_R1000_SNAPSHOT` CSV.
 
-There is no push notification channel. Read the published site or RSS feed.
-Report contracts live in [`docs/advisory-contract.md`](docs/advisory-contract.md) and the
-design in [`docs/system-design.md`](docs/system-design.md).
+## Architecture
+
+The [system design](docs/system-design.md) explains how public prices and
+feeds become reports, reviews and site pages. See the [documentation index](docs/README.md)
+for the report and M0 contracts.
 
 ## Repository layout
 
-```
-src/        library code and command implementations
-scripts/    command-line helpers
-docs/       design notes and output contracts
-examples/   sample inputs
-data/       local working output
-tests/      unit and contract tests
-```
+`src/quant_advisor_research/` contains the package and CLI implementations.
+`scripts/` contains workflow entry points. Tests use `examples/` and
+`tests/fixtures/`. Local inputs and outputs belong under `data/`.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). AI assistants and maintainers also follow [AGENTS.md](AGENTS.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## Security
 
-See [SECURITY.md](SECURITY.md). Do not open a public issue for a vulnerability.
-Keep credentials, private data, and external service tokens out of Git and logs.
+Report vulnerabilities privately using [SECURITY.md](SECURITY.md).
+Keep credentials, private records and raw licensed data out of Git and logs.
 
 ## License
 
