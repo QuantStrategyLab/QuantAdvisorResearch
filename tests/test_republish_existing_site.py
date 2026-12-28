@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
@@ -28,6 +30,28 @@ def _index(report: dict[str, object]) -> bytes:
             ],
         }
     ).encode("utf-8")
+
+
+@pytest.mark.parametrize(("codes", "reads"), [((503, 502), 3), ((404,), 1), ((503,) * 4, 4)])
+def test_busy_site_is_read_again(monkeypatch: pytest.MonkeyPatch, codes: tuple[int, ...], reads: int) -> None:
+    answers = [HTTPError(SITE_URL, code, "synthetic", {}, None) for code in codes]
+    calls: list[str] = []
+
+    class Opener:
+        def open(self, url: str, timeout: int) -> io.BytesIO:
+            calls.append(url)
+            if answers:
+                raise answers.pop(0)
+            return io.BytesIO(b"page")
+
+    monkeypatch.setattr(republish, "build_opener", lambda *_: Opener())
+    monkeypatch.setattr(republish.time, "sleep", lambda _: None)
+    if codes == (503, 502):
+        assert republish._read_url(SITE_URL, max_bytes=8) == b"page"
+    else:
+        with pytest.raises(HTTPError):
+            republish._read_url(SITE_URL, max_bytes=8)
+    assert len(calls) == reads
 
 
 def test_republishes_all_validated_reports_and_keeps_source_json_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

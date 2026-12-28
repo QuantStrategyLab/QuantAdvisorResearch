@@ -4,7 +4,9 @@ import argparse
 import json
 import re
 import tempfile
+import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
@@ -28,6 +30,7 @@ MAX_REPORT_BYTES = 8 * 1024 * 1024
 MAX_TOTAL_REPORT_BYTES = 64 * 1024 * 1024
 MAX_REPORTS = 1000
 REQUEST_TIMEOUT_SECONDS = 20
+RETRY_DELAYS_SECONDS = (5, 20, 60)
 REPORT_NAME_PATTERN = re.compile(r"^advisory_report_\d{4}-\d{2}-\d{2}\.json$")
 
 
@@ -38,8 +41,16 @@ class _RejectRedirects(HTTPRedirectHandler):
 
 def _read_url(url: str, *, max_bytes: int) -> bytes:
     opener = build_opener(_RejectRedirects())
-    with opener.open(url, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-        data = response.read(max_bytes + 1)
+    for delay in (*RETRY_DELAYS_SECONDS, None):
+        try:
+            with opener.open(url, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                data = response.read(max_bytes + 1)
+            break
+        except (HTTPError, URLError, TimeoutError) as error:
+            # A 4xx answer is final; a busy server or a lost connection is worth another attempt.
+            if delay is None or (isinstance(error, HTTPError) and error.code < 500):
+                raise
+            time.sleep(delay)
     if len(data) > max_bytes:
         raise ValueError("site_artifact_too_large")
     return data
