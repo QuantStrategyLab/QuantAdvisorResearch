@@ -1,13 +1,6 @@
 # Documentation
 
-## Guides and reference
-
-- [Intelligent Advisory Artifact Contract](advisory-contract.md)
-- [Architecture snapshot (redirect)](architecture.md)
-- [Data Source and Factor Roadmap](data-factor-roadmap.md)
-- [V3 Identity Ledger Contract](identity-v3-contract.md)
-- [M0 ResearchHypothesis v1](m0-research-hypothesis-contract.md)
-- [Research Sections](research-sections.md)
-- [Stock Module](stock-module.md)
-- [Project reference](project-reference.md)
-- [Research Desk System Design](system-design.md)
+- [System design](system-design.md) covers data quality, the ETF screen, scheduled reviews and publication.
+- [Stock watchlist](stock-module.md) explains the stock pool, event evidence and scoring.
+- [Advisory artifact contract](advisory-contract.md) defines reports, manifests, the site index and follow-up reviews.
+- [M0 research contract](m0-research-hypothesis-contract.md) describes the weekly snapshot for the settings console.

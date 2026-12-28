@@ -8,7 +8,7 @@ Documentation follows the [QuantStrategyLab documentation style guide](https://g
 
 - Prefer small pull requests with one clear purpose.
 - Keep refactors separate from behavior, contract, workflow, or documentation changes.
-- Preserve this repository's boundary as a research publishing system; do not move broker execution, live-allocation decisions, private credentials, or unrelated platform logic into it.
+- Keep broker execution, live allocation decisions and private credentials outside this research publisher.
 - Add or update tests, examples, docs, or reproducible evidence when changing behavior or public contracts.
 - Validate changes that touch automation, credentials, cloud resources, or broker/exchange-facing behavior with tests, dry-run, or read-only evidence before they reach production; do not rely on a worked example alone.
 
@@ -17,7 +17,7 @@ Documentation follows the [QuantStrategyLab documentation style guide](https://g
 - Keep `README.md` as the entry point for project purpose, boundary, repository layout, quick start, and links to deeper docs.
 - Put long-form runbooks, artifact contracts, evidence notes, and architecture details under `docs/` when they outgrow the README.
 - Document inputs, outputs, required permissions, risk controls, and validation commands for workflows or scripts that touch external systems.
-- Keep English and Chinese user-facing docs aligned when a change affects operators, contributors, or downstream platform users.
+- Write documentation in English and link each guide from the [documentation index](docs/README.md).
 
 ## Branching and Pull Requests
 
@@ -36,4 +36,4 @@ python -m pip install -e '.[test]'
 python -m pytest -q
 ```
 
-For documentation-only changes, at minimum review Markdown links, headings, and bilingual consistency before opening the pull request.
+For documentation-only changes, check Markdown links and headings before opening the pull request.

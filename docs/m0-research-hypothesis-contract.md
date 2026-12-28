@@ -1,62 +1,43 @@
-# M0 ResearchHypothesis v1
+# M0 research hypotheses and weekly snapshot
 
-`qsl.m0_research_hypothesis.v1` is a closed, research-only boundary between
-the public advisory report and a later independent strategy-validation process.
-It is an adapter output, not a new public-report format and not an execution
-input.
+The [weekly review](../.github/workflows/weekly_advisory_review.yml) reads
+`advisory_report_<as_of>.json` from `data/output/weekly_advisory_review/`
+and writes `m0_research_source_snapshot_<as_of>.json` beside it. Both files
+go into the `weekly-model-recommendations` artifact. The same offline
+conversion is available through `qar-build-m0-source-snapshot` with
+`--report` and `--output-json`.
 
-The adapter accepts an already validated `model_recommendations.v5` or v6
-report and emits one `asset_idea` hypothesis per unique advisory symbol.  It
-keeps only a subject identifier, research state/horizon, limited context
-metadata, source counts, and cryptographic provenance.  It intentionally does
-not copy public-report prose, scores, source paths, targets, or strategy names.
+## Hypotheses
 
-The exact top-level fields are:
+The [adapter](../src/quant_advisor_research/m0_research_hypothesis.py)
+validates a [v5 or v6 report](advisory-contract.md). It creates one
+`asset_idea` for each symbol in the base `recommendations` list. Duplicate
+symbols fail validation. The list can include symbols outside the public
+leaders. Stock cards are a separate part of the report.
 
-```text
-schema_version: "qsl.m0_research_hypothesis.v1"
-artifact_type: "research_hypothesis"
-authority: "research_only"
-no_order: true
-hypothesis_id: stable digest-derived identifier
-as_of, generated_at, expires_at
-subject: { kind, identifier }
-research_context: { state, primary_horizon, suitable_horizons, source_confidence, source_style, theme_ids }
-evidence: { source_entry_digest, evidence_ref_count, risk_note_count }
-provenance: source-report versions and digests
-permitted_next_step: "research_validation_only"
-```
+Each `qsl.m0_research_hypothesis.v1` record has a digest-derived
+`hypothesis_id`, a subject, research context, evidence counts and provenance.
+It carries the report date, generation time and a seven-day expiry. The
+adapter derives expiry for v5 and checks the recorded expiry for v6.
+Treat expired hypotheses as stale.
 
-`expires_at` is exactly seven days after `generated_at`.  For a v6 report it
-matches the report expiry; for the existing v5 publisher it is derived from the
-publisher timestamp.  Consumers must treat an expired M0 artifact as a stale
-research lead, never as a fresh signal.
+The contract requires `authority = research_only`, `no_order = true` and
+`permitted_next_step = research_validation_only`. The validator checks
+exact keys at each level and rejects execution, account, allocation and
+routing fields. Report prose, scores and source paths stay out of the record.
 
-`no_order` is required and must be exactly `true`. It is the sole exception to
-the recursive execution-field ban: a negative, non-actionable declaration, not
-an instruction. `primary_horizon` and the de-duplicated `suitable_horizons`
-retain the advisory report's short, medium, and long research context without
-turning any horizon into an allocation or action.
+## Snapshot and console handoff
 
-The validator requires exact keys at every object level and recursively rejects
-execution, account, position, allocation, broker, order (except top-level
-`no_order: true`), platform, runtime,
-routing, switching, credential, and similar semantic fields, including
-camelCase variants.  The only next step it permits is independent research
-validation.  It cannot name a strategy candidate, set a risk limit, route a
-platform, change a runtime target, or submit an order.
+The [snapshot producer](../src/quant_advisor_research/m0_research_source_snapshot.py)
+emits `qsl_m0_research_source_snapshot.v1` with `source_id`
+`quant-advisor-research`. A valid snapshot has `data_status = ready`, an
+empty `errors` list and at most 500 hypotheses sorted by ID. Each hypothesis
+must match the report digest and generation time. `computed_at` equals
+`generated_at`, including on replay. Invalid reports fail conversion.
 
-The next repository-owned stage may map a valid M0 hypothesis to a bounded
-research task.  Only later P1--P3 data, backtest, and audit evidence can create
-an immutable strategy candidate for P0 Shadow selection.
-
-## Weekly artifact snapshot
-
-The weekly advisory workflow first writes the explicit local report path
-`data/output/weekly_advisory_review/advisory_report_<as_of>.json`.  Once that
-file exists, the same job invokes the offline
-`quant_advisor_research.m0_research_source_snapshot` CLI and writes
-`m0_research_source_snapshot_<as_of>.json` beside it.  Both files remain in the
-existing `weekly-model-recommendations` artifact.  This producer performs no
-external synchronization and does not change the weekly report inputs,
-schedule, publication site, runtime, platform, or execution state.
+QuantRuntimeSettings runs the publisher separately. Its
+`publish-m0-research-ledger.yml` schedule looks for a successful weekly run
+on main within the last 12 hours. Manual replay requires a specific run ID.
+The publisher checks the run and artifact, extracts one dated snapshot and
+submits a research ledger to the console. This repository has no console
+write step.

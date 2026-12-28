@@ -9,7 +9,7 @@ combines public web and RSS evidence into advisory reports, market-confirmation
 artifacts and a static site. Output is research evidence, not trading
 instructions.
 
-Scope and operating reference: [docs/project-reference.md](docs/project-reference.md).
+Scope and operating reference: [docs/system-design.md](docs/system-design.md).
 
 ## Stack
 
@@ -18,10 +18,9 @@ Python 3.11, setuptools, pytest. Publishes a static site through a workflow.
 ## Layout
 
 - `src/quant_advisor_research/` — composition, review and publishing code.
-- `config/` — source and publication configuration.
-- `docs/` — advisory, identity and notification contracts.
-- `data/` — tracked placeholders and examples; input and output are ignored.
-- `prompts/` — prompt material used by research tooling.
+- `docs/` — research methods, report and M0 contracts.
+- `data/` — tracked placeholders for ignored inputs and outputs.
+- `examples/` — sample report inputs.
 - `tests/` — report, ingestion and identity tests.
 
 ## Local checks

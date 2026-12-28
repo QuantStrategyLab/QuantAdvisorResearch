@@ -13,7 +13,6 @@ from quant_advisor_research.identity_lifecycle import (
     parse_v2_index,
     make_verified_report_evidence,
 )
-from quant_advisor_research.identity_v3 import parse_identity_index
 from quant_advisor_research.publisher import render_reports_index_json
 
 
@@ -64,9 +63,8 @@ def test_v1_parser_returns_provisional_binding_without_v2_claims() -> None:
     assert index.bindings[0].period_key == "weekly:2026-06-15:2026-06-21"
 
 
-@pytest.mark.parametrize("parser", [parse_v1_index, parse_identity_index])
 @pytest.mark.parametrize("picks", [[], [{"primary_horizon": "medium"}]])
-def test_v1_reader_accepts_published_index_with_display_metadata(parser, picks: list[dict]) -> None:
+def test_v1_reader_accepts_published_index_with_display_metadata(picks: list[dict]) -> None:
     report = {
         "as_of": "2026-06-20",
         "cadence": "weekly",
@@ -78,11 +76,10 @@ def test_v1_reader_accepts_published_index_with_display_metadata(parser, picks: 
     assert payload["reports"][0]["horizon_counts"] == {"short": 0, "medium": len(picks), "long": 0}
 
     expected = parse_v1_index({"schema_version": 1, "reports": [v1_entry()]})
-    assert parser(payload) == expected
+    assert parse_v1_index(payload) == expected
 
 
-@pytest.mark.parametrize("parser", [parse_v1_index, parse_identity_index])
-def test_v1_reader_ignores_unknown_entry_fields_without_trusting_identity_claims(parser) -> None:
+def test_v1_reader_ignores_unknown_entry_fields_without_trusting_identity_claims() -> None:
     entry = {
         **v1_entry(),
         "future_metadata": {"display": ["synthetic"]},
@@ -91,7 +88,7 @@ def test_v1_reader_ignores_unknown_entry_fields_without_trusting_identity_claims
     }
     expected = parse_v1_index({"schema_version": 1, "reports": [v1_entry()]})
 
-    assert parser({"schema_version": 1, "reports": [entry]}) == expected
+    assert parse_v1_index({"schema_version": 1, "reports": [entry]}) == expected
 
 
 def test_v1_allows_multiple_legacy_identities_in_one_period() -> None:
@@ -133,10 +130,9 @@ def test_v1_malformed_names_are_sanitized(entry: dict) -> None:
         parse_v1_index({"schema_version": 1, "reports": [entry]})
 
 
-@pytest.mark.parametrize("parser", [parse_v1_index, parse_identity_index])
 @pytest.mark.parametrize("field", ["as_of", "cadence", "json", "html"])
 @pytest.mark.parametrize("missing", [False, True])
-def test_v1_extra_metadata_does_not_relax_required_fields(parser, field: str, missing: bool) -> None:
+def test_v1_extra_metadata_does_not_relax_required_fields(field: str, missing: bool) -> None:
     entry = {**v1_entry(), "recommendation_count": 1, "horizon_counts": {"medium": 1}}
     if missing:
         del entry[field]
@@ -144,10 +140,9 @@ def test_v1_extra_metadata_does_not_relax_required_fields(parser, field: str, mi
         entry[field] = 42
 
     with pytest.raises(IdentityMetadataError):
-        parser({"schema_version": 1, "reports": [entry]})
+        parse_v1_index({"schema_version": 1, "reports": [entry]})
 
 
-@pytest.mark.parametrize("parser", [parse_v1_index, parse_identity_index])
 @pytest.mark.parametrize(
     "changes, code",
     [
@@ -157,11 +152,11 @@ def test_v1_extra_metadata_does_not_relax_required_fields(parser, field: str, mi
         ({"json": f"advisory_report_2026-06-20.variant-{DIGEST_A}.json"}, "v1_variant_unverified"),
     ],
 )
-def test_v1_extra_metadata_does_not_relax_identity_validation(parser, changes: dict, code: str) -> None:
+def test_v1_extra_metadata_does_not_relax_identity_validation(changes: dict, code: str) -> None:
     entry = {**v1_entry(), "recommendation_count": 1, **changes}
 
     with pytest.raises(IdentityMetadataError, match=f"^{code}$"):
-        parser({"schema_version": 1, "reports": [entry]})
+        parse_v1_index({"schema_version": 1, "reports": [entry]})
 
 
 def test_v2_parser_accepts_canonical_and_multiple_variants() -> None:
