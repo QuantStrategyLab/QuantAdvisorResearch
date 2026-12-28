@@ -44,7 +44,7 @@ def empty_report():
 def test_complete_empty_report_explains_threshold_without_promoting_watch_candidates():
     page = render_index_html([empty_report()])
     assert page.count('No recommendation this period') == 3
-    assert page.count('Candidates did not meet the recommendation gate.') == 3
+    assert page.count('No candidate reached the minimum score.') == 3
     assert 'CANDIDATE' not in page
     assert 'href="index.html" aria-current="page"' in page
     assert '>RSS</a>' in page

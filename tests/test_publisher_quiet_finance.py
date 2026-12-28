@@ -12,10 +12,7 @@ import pytest
 from test_publisher import build_sample_report
 from test_publisher_homepage_design import empty_report
 
-from quant_advisor_research._html_renderer import (
-    _PROVENANCE_WINDOW_DAYS,
-    _provenance_state,
-)
+from quant_advisor_research.input_status import _PROVENANCE_WINDOW_DAYS, _provenance_state
 from quant_advisor_research.publisher import (
     index_inputs_verified,
     render_archive_html,
@@ -38,10 +35,11 @@ def test_provenance_strip_is_quiet_uses_recorded_sources_and_tips_the_check_time
     page = render_report_html(report)
 
     provenance = _provenance(page)
-    assert provenance.count('class="prov-dot"') == 5
-    # Only failed/stale sources get alarm colour; the sample records two failures.
+    assert provenance.count('class="prov-dot"') == 4
+    # Only failed/stale sources get alarm colour; the sample records one failure
+    # and one input that was not part of the run, which is not listed.
     assert 'class="prov-item prov-failed is-failed" data-state="failed"' in provenance
-    assert provenance.count('data-state="failed"') == 2
+    assert provenance.count('data-state="failed"') == 1
     assert provenance.count('data-state="stale"') >= 1
     assert 'aria-label="Data freshness"' in provenance
     check_tip = page.split('class="tip prov-check"', 1)[1]
@@ -267,7 +265,7 @@ def test_method_and_gate_notes_live_in_hover_focus_tap_tips() -> None:
     assert "href=" not in method.group(1)
     assert 'class="method-link" href="https://github.com/' in page
     assert ":hover .tip-body" in style and ":focus .tip-body" in style and ".tip[data-open] .tip-body" in style
-    assert 'aria-describedby="tip-gate-note"' in page
+    assert 'aria-describedby="tip-score-note"' in page
 
 
 def test_headings_take_their_weight_only_from_the_token() -> None:

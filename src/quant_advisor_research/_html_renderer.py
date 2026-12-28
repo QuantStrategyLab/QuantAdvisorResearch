@@ -3,11 +3,20 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
-import re
 import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import quote
 
+from ._html_parts import (
+    _format_utc_minute,
+    _not_recorded,
+    _parse_date,
+    _status_badge,
+    _status_badge_for,
+    _t,
+    _tip,
+    slug,
+)
 from ._site_css import (
     ARCHIVE_PAGE_CSS,
     DESK_CSS,
@@ -18,6 +27,26 @@ from ._site_css import (
 )
 from .advisory_report import display_number, display_percent, sector_label, theme_label
 from .archive_language import archived_text, original_language_note
+from .input_status import (
+    _check_summary,
+    _input_checks_section,
+    _provenance_strip,
+    _recorded_input_blockers,
+    _row_state_class,
+    input_gap_counts,
+    input_rows,
+)
+from .issue_validity import (
+    EXPIRY_SCRIPT_JS,
+    issue_state,
+    latest_issue,
+    latest_issue_notice,
+    latest_overline,
+    latest_status_badges,
+    past_issue_notice,
+    past_status_badges,
+)
+from .plain_summary import plain_sentences
 from .recommendation_reason import (
     all_scores_below_threshold,
     final_decisions_recorded,
@@ -39,7 +68,6 @@ from .research_desk import (
 from .research_render import has_research_sections
 from .research_sections import DISCLAIMER
 from .site_files import SITE_ICON_FILENAME
-from .time_contract import is_report_expired
 
 HORIZON_COLUMNS = (
     ("long", "Long", "1-3 years"),
@@ -52,10 +80,6 @@ TREND_WINDOW = 12
 TREND_MIN_POINTS = 3
 SPARKLINE_WIDTH = 120.0
 SPARKLINE_HEIGHT = 40.0
-
-def slug(value: str) -> str:
-    text = re.sub(r"[^a-zA-Z0-9]+", "-", value.strip().lower()).strip("-")
-    return text or "report"
 
 
 def format_datetime(value: str) -> str:
@@ -109,29 +133,13 @@ _HORIZON_LABELS = {
     "short": ("Short", "1–10 trading days"),
 }
 
-_CHECK_NAME_PAIRS = {
-    "political_events": "Political events",
-    "political_watchlist": "Political watchlist",
-    "ai_signal": "AI research signal",
-    "theme_momentum": "Theme momentum snapshot",
-    "market_confirmation": "Market confirmation",
-}
-
-_STATUS_BADGES = {
-    "available": ("b-ok", "Available"),
-    "missing": ("b-bad", "Missing"),
-    "stale": ("b-warn", "Stale"),
-    "invalid": ("b-bad", "Invalid / unavailable"),
-    "unknown": ("b-unk", "Unknown"),
-    "unverified": ("b-info", "Unverified"),
-}
-
 _MONTHS_EN = (
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
 )
 
-SITE_SCRIPT_JS = """
+SITE_SCRIPT_JS = (
+    """
 (function () {
   var root = document.documentElement;
   function store(k, v) {
@@ -203,168 +211,16 @@ SITE_SCRIPT_JS = """
     if (open) { focused.removeAttribute("data-open"); } else { focused.setAttribute("data-open", ""); }
     focused.setAttribute("aria-expanded", open ? "false" : "true");
   });
-
-  /* The static text always states the expiry instant; JS only adds the state. */
-  function updateExpiry() {
-    var now = Date.now();
-    document.querySelectorAll("[data-expires]").forEach(function (el) {
-      var exp = Date.parse(el.getAttribute("data-expires"));
-      if (isNaN(exp)) return;
-      var expired = now > exp;
-      document.querySelectorAll("[data-when-expired]").forEach(function (n) { n.hidden = !expired; });
-      document.querySelectorAll("[data-when-current]").forEach(function (n) { n.hidden = expired; });
-    });
-  }
-  updateExpiry();
-  window.setInterval(updateExpiry, 1000);
-  document.addEventListener("visibilitychange", updateExpiry);
-})();
 """
+    + EXPIRY_SCRIPT_JS
+    + "})();\n"
+)
 
 _PAGE_CSS = {
     "latest": INDEX_PAGE_CSS + DESK_CSS,
     "archive": ARCHIVE_PAGE_CSS,
     "": REPORT_PAGE_CSS + DESK_CSS,
 }
-
-
-def _t(text: Any) -> str:
-    """UI string, HTML-escaped here and never by callers."""
-    return html.escape(str(text))
-
-
-def _not_recorded(en: str = "Not recorded") -> str:
-    return f'<span class="none">{_t(en)}</span>'
-
-
-def _tip(
-    label_en: str,
-    body_html: str,
-    *,
-    extra_class: str = "",
-) -> str:
-    """A quiet inline label whose note appears on hover, focus or tap."""
-    css = "tip" + (f" {extra_class}" if extra_class else "")
-    tip_id = f"tip-{slug(label_en)}"
-    return (
-        f'<span class="{css}" tabindex="0" role="button" aria-expanded="false" aria-describedby="{tip_id}">'
-        f'<span class="tip-label">{_t(label_en)}</span>'
-        f'<span class="tip-body" id="{tip_id}" role="tooltip">{body_html}</span>'
-        "</span>"
-    )
-
-
-def _parse_date(value: Any) -> dt.date | None:
-    text = str(value or "").strip()
-    if len(text) < 10:
-        return None
-    try:
-        return dt.date.fromisoformat(text[:10])
-    except ValueError:
-        return None
-
-
-_PROVENANCE_LABELS = {
-    "political_events": "Political events",
-    "political_watchlist": "Political watchlist",
-    "ai_signal": "AI research signal",
-    "theme_momentum": "Theme momentum snapshot",
-    "market_confirmation": "Market confirmation",
-}
-_PROVENANCE_RANK = {"ok": 0, "unknown": 1, "stale": 2, "failed": 3}
-_PROVENANCE_WINDOW_DAYS = 40
-
-
-def _provenance_state(report: dict[str, Any], name: str) -> str:
-    """Worst recorded state for one source; never invent an unrecorded status."""
-    state = "ok"
-    freshness = report.get("freshness")
-    entry = freshness.get(name) if isinstance(freshness, dict) else None
-    if isinstance(entry, dict):
-        reason = str(entry.get("reason") or "")
-        if entry.get("present") is False or entry.get("valid") is False:
-            state = "stale" if reason in {"expired", "stale", "stale_as_of"} else "failed"
-        elif reason and reason not in {"fresh", "legacy_expiry_compatibility"}:
-            state = "stale" if "stale" in reason or "expired" in reason else "failed"
-        else:
-            checked = _parse_date(entry.get("as_of")) or _parse_date(entry.get("generated_at"))
-            report_day = _parse_date(report.get("as_of"))
-            if checked and report_day and (report_day - checked).days > _PROVENANCE_WINDOW_DAYS:
-                state = "stale"
-
-    checks = report.get("input_checks")
-    if isinstance(checks, list):
-        for item in checks:
-            if not isinstance(item, dict) or item.get("name") != name:
-                continue
-            status = str(item.get("status") or "unknown")
-            if status in {"missing", "invalid"}:
-                state = "failed" if _PROVENANCE_RANK["failed"] > _PROVENANCE_RANK[state] else state
-            elif status == "stale":
-                state = "stale" if _PROVENANCE_RANK["stale"] > _PROVENANCE_RANK[state] else state
-            elif status in {"unknown", "unverified"} and state == "ok":
-                state = "unknown"
-            checked = _parse_date(item.get("as_of"))
-            report_day = _parse_date(report.get("as_of"))
-            if (
-                status == "available"
-                and checked
-                and report_day
-                and (report_day - checked).days > _PROVENANCE_WINDOW_DAYS
-            ):
-                state = "stale" if _PROVENANCE_RANK["stale"] > _PROVENANCE_RANK[state] else state
-    return state
-
-
-def _provenance_strip(report: dict[str, Any]) -> str:
-    """Render recorded freshness only; an absent source field shows nothing."""
-    names: list[str] = []
-    freshness = report.get("freshness")
-    if isinstance(freshness, dict):
-        # Freshness keys are declared upstream sources; show an unlabelled one
-        # under its own key rather than hiding it from the strip.
-        names.extend(str(name) for name in freshness)
-    checks = report.get("input_checks")
-    if isinstance(checks, list):
-        # Unknown check names may be internal resource identifiers, so only
-        # display the ones with a public label.
-        names.extend(
-            str(item.get("name"))
-            for item in checks
-            if isinstance(item, dict)
-            and str(item.get("name")) in _PROVENANCE_LABELS
-        )
-    names = list(dict.fromkeys(names))
-    if not names:
-        return ""
-
-    items = []
-    for name in names:
-        state = _provenance_state(report, name)
-        en = _PROVENANCE_LABELS.get(name, name)
-        items.append(
-            f'<li class="prov-item prov-{state} is-{state}" data-state="{state}">'
-            f'<span class="prov-dot" aria-hidden="true"></span>'
-            f'<span class="prov-label">{_t(en)}</span></li>'
-        )
-    checked = _format_utc_minute(report.get("generated_at"))
-    check_tip = ""
-    if checked:
-        check_tip = _tip(
-            "Check time",
-            _t("Report generated at ")
-            + f'<span class="num">{html.escape(checked)}</span>',
-            extra_class="prov-check",
-        )
-    return (
-        '<div class="provenance" role="note" aria-label="Data freshness">'
-        '<div class="wrap">'
-        '<span class="prov-window">'
-        f'{_t(f"{_PROVENANCE_WINDOW_DAYS}-day data freshness")}</span>'
-        f'<ul class="prov-list">{"".join(items)}</ul>'
-        f"{check_tip}"
-        "</div></div>"
-    )
 
 
 def _cadence_html(report: dict[str, Any]) -> str:
@@ -528,7 +384,7 @@ def render_confidence_sparkline(
             'vector-effect="non-scaling-stroke"></line>'
         )
     if threshold is not None:
-        aria_en = f"Best score over the last {count} issues, gate {threshold:.2f}"
+        aria_en = f"Best score over the last {count} issues, minimum score {threshold:.2f}"
     else:
         aria_en = f"Best score over the last {count} issues"
     unit_singular, unit_plural = _TREND_PERIODS.get(str(report.get("cadence", "")), ("week", "weeks"))
@@ -548,29 +404,6 @@ def render_confidence_sparkline(
         f'<span class="sparkline-end">{_t("this issue")}</span>'
         "</figcaption></figure>"
     )
-
-
-def _format_utc_minute(value: Any) -> str:
-    text = str(value or "").strip()
-    if not text:
-        return ""
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
-    try:
-        parsed = dt.datetime.fromisoformat(normalized)
-    except ValueError:
-        return text
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=dt.UTC)
-    return parsed.astimezone(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
-
-
-def _status_badge(css: str, en: str, extra: str = "") -> str:
-    return f'<span class="badge {css}"{extra}>{_t(en)}</span>'
-
-
-def _status_badge_for(status: Any) -> str:
-    css, en = _STATUS_BADGES.get(str(status), _STATUS_BADGES["unknown"])
-    return _status_badge(css, en)
 
 
 def _sym(symbol: Any) -> str:
@@ -601,54 +434,9 @@ def _horizon_summary_cell(
         score_html = _t("Not evaluated")
     threshold = entry.get("threshold")
     if isinstance(threshold, (int, float)) and not isinstance(threshold, bool):
-        gate = f'<span class="gate">/ {_t("gate")} <span class="num">{threshold:.2f}</span></span>'
+        gate = f'<span class="gate">/ {_t("needs")} <span class="num">{threshold:.2f}</span></span>'
         return f"{score_html} {gate}"
     return score_html
-
-
-def _recorded_input_blockers(report: dict[str, Any]) -> str:
-    """Expose known archive warnings without inventing missing input checks."""
-    warnings = report.get("summary", {}).get("data_quality_warnings")
-    if not isinstance(warnings, list):
-        return ""
-    messages = {
-        "ai_signal_provenance_untrusted": "AI signal provenance was not trusted; it cannot support this report's conclusions.",
-        "theme_momentum_stale_as_of": "Theme momentum predates the report freshness window; it cannot support this report's conclusions.",
-    }
-    # Only fixed, known messages are public. Unknown diagnostics can contain
-    # private source details and must never be echoed from an archived payload.
-    items = "".join(f"<li>{_t(message)}</li>" for code, message in messages.items() if code in warnings)
-    if not items:
-        return ""
-    return (
-        f'<ul>{items}</ul><p class="small muted">'
-        + _t("These recorded blockers do not establish complete input checks; unrecorded states remain unknown.")
-        + "</p>"
-    )
-
-
-def _check_summary(report: dict[str, Any]) -> str:
-    checks = report.get("input_checks")
-    if not isinstance(checks, list):
-        return (
-            '<p class="small muted">'
-            + _t("Input status not recorded (legacy report format); this does not mean inputs were complete.")
-            + "</p>"
-            + _recorded_input_blockers(report)
-        )
-    counts: dict[str, int] = {}
-    for item in checks:
-        if isinstance(item, dict):
-            status = str(item.get("status", "unknown"))
-            counts[status] = counts.get(status, 0) + 1
-    chips = " ".join(
-        _status_badge(_STATUS_BADGES[status][0], f"{_STATUS_BADGES[status][1]} {counts[status]}")
-        for status in ("available", "stale", "missing", "invalid", "unknown")
-        if status in counts
-    )
-    if not chips:
-        chips = _t("No input checks declared")
-    return f'<div class="small muted">{_t("Input checks")}</div><div class="check-summary">{chips}</div>'
 
 
 def _facts_strip(report: dict[str, Any], *, status_html: str) -> str:
@@ -805,19 +593,19 @@ def format_report_takeaway_en(report: dict[str, Any]) -> str:
     has_medium = bool(displayed_horizon_symbols(report, "medium"))
     has_short = bool(displayed_horizon_symbols(report, "short"))
     if has_long and has_medium and has_short:
-        return "Overall, conclusions show cross-horizon agreement; watch whether the trend persists and how risk events evolve."
+        return "Overall, conclusions agree across all time frames; watch whether the trend persists and how risk events evolve."
     if has_long and has_medium:
-        return "Overall, conclusions lean medium-to-long term; the short horizon is not emphasised, and persistence depends on the trend and fundamentals."
+        return "Overall, conclusions lean medium-to-long term; the short time frame is not emphasised, and persistence depends on the trend and fundamentals."
     if has_medium:
-        return "Overall, conclusions lean medium term; the short horizon is not emphasised, and persistence depends on the trend and fundamentals."
+        return "Overall, conclusions lean medium term; the short time frame is not emphasised, and persistence depends on the trend and fundamentals."
     if has_long:
-        return "Overall, signals lean long term; short and medium horizons have no stable ranking."
+        return "Overall, signals lean long term; short and medium time frames have no stable ranking."
     if has_short:
-        return "Overall, only a short-horizon opportunity appears; persistence still needs confirmation from later data."
+        return "Overall, only a short-term opportunity appears; persistence still needs confirmation from later data."
     if not index_inputs_verified(report):
-        return "Overall, inputs are incomplete this period, so this empty result cannot be read as signals below the gate; see input status below."
+        return "Overall, inputs are incomplete this period, so this empty result does not show that the scores were too low; see input status below."
     if not _all_thresholds_checked(report):
-        return "Overall, ranking evidence is missing for one or more horizons, so whether signals met the gate remains unknown."
+        return "Overall, ranking evidence is missing for one or more time frames, so whether any score was high enough remains unknown."
     return "Overall, the system has not formed a stable conclusion this period; wait for clearer theme and price confirmation."
 
 
@@ -862,7 +650,7 @@ def _confidence_meter(horizon: str, summary: dict[str, Any] | None) -> str:
     score_text = f"{score_value:.2f}" if score_value is not None else ""
     label_en = f"Confidence {score_text}" if score_text else "Confidence not evaluated"
     gate_value = f"{threshold_value:.2f}" if threshold_value is not None else ""
-    gate_html = f'<span class="meter-gate">{_t("Gate")} <span class="num">{gate_value}</span></span>' if gate_value else ""
+    gate_html = f'<span class="meter-gate">{_t("Minimum")} <span class="num">{gate_value}</span></span>' if gate_value else ""
     aria_now = f"{score_value:.3f}" if score_value is not None else "0"
     aria_en = "Confidence" if score_text else "Confidence not evaluated"
     style = f"--meter-value: {value_pct}; --meter-threshold: {threshold_pct}"
@@ -904,7 +692,7 @@ def render_final_decisions_html(
                     '<div class="hz-empty">'
                     f'<strong>{_t("Verified: stay in cash")}</strong>'
                     f'<span class="hz-empty-note">'
-                    f'{_t("No candidate cleared the gate; staying in cash is not a trade instruction.")}'
+                    f'{_t("No candidate reached the minimum score; staying in cash is not a trade instruction.")}'
                     "</span></div>"
                 )
             else:
@@ -924,7 +712,7 @@ def render_final_decisions_html(
         scoreline = ""
         if summary is not None:
             scoreline = (
-                f'<div class="scoreline">{_t("Max score: ")}'
+                f'<div class="scoreline">{_t("Top score: ")}'
                 f"{_horizon_summary_cell(report, horizon, summary)}</div>"
             )
         columns.append(
@@ -942,13 +730,13 @@ def render_final_decisions_html(
             """
         )
     threshold_tip = _tip(
-        "Gate note",
-        _t("Meeting the score gate alone is not a recommendation. “Not evaluated” is not zero."),
+        "Score note",
+        _t("Reaching the minimum score is not a recommendation on its own. “Not evaluated” is not zero."),
     )
     aside = _t("Final public picks only; watchlist and overflow candidates are excluded")
     return f"""
     <section class="panel section" id="conclusions" aria-labelledby="conclusions-h">
-      <div class="panel-head"><h2 id="conclusions-h">{_t("Final conclusions by horizon")}</h2>
+      <div class="panel-head"><h2 id="conclusions-h">{_t("Final conclusions by time frame")}</h2>
         <span class="aside">{aside}</span></div>
       <div class="cols">{''.join(columns)}</div>
       <div class="panel-body tips">{threshold_tip}</div>
@@ -1094,84 +882,6 @@ def _page_chrome(
 """
 
 
-def _row_state_class(status: Any) -> str:
-    text = str(status or "unknown")
-    if text == "stale":
-        return "row-stale"
-    if text in {"missing", "invalid"}:
-        return "row-excluded"
-    if text in {"unknown", "unverified"}:
-        return "row-unknown"
-    return ""
-
-
-def _input_checks_section(report: dict[str, Any]) -> str:
-    checks = report.get("input_checks")
-    if not isinstance(checks, list):
-        blockers = _recorded_input_blockers(report)
-        if not blockers:
-            return ""
-        return (
-            '<section class="panel section" id="inputs" aria-labelledby="inputs-h">'
-            f'<div class="panel-head"><h2 id="inputs-h">{_t("Input status")}</h2></div>'
-            f'<div class="panel-body">{blockers}</div></section>'
-        )
-    rows = []
-    for item in checks:
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("name", ""))
-        known_name = _CHECK_NAME_PAIRS.get(name)
-        if known_name is None:
-            # Unknown check names may be internal resource identifiers.  Show a
-            # generic label and never echo the raw value in public HTML.
-            name_en = "Other inputs"
-            code_html = ""
-        else:
-            name_en = known_name
-            code_html = f' <code>{html.escape(name)}</code>'
-        status = str(item.get("status", "unknown"))
-        detail = str(item.get("detail", ""))
-        as_of = item.get("as_of")
-        if as_of:
-            date_html = (
-                f'<time datetime="{html.escape(str(as_of), quote=True)}">'
-                f"{html.escape(str(as_of))}</time>"
-            )
-        else:
-            date_html = _not_recorded()
-        row_class = _row_state_class(status)
-        row_attr = f' class="{row_class}"' if row_class else ""
-        rows.append(
-            f'<tr{row_attr}><th scope="row" data-h="Input"><span>{_t(name_en)}</span>'
-            f'{code_html}</th>'
-            f'<td class="status-cell" data-h="Status">{_status_badge_for(status)}</td>'
-            f'<td class="num" data-h="Data as of">{date_html}</td>'
-            f'<td data-h="Detail (source code)"><code>{html.escape(detail)}</code></td></tr>'
-        )
-    if rows:
-        table = (
-            '<table class="stack evidence-table"><thead><tr>'
-            f'<th scope="col">{_t("Input")}</th><th scope="col">{_t("Status")}</th>'
-            f'<th scope="col" class="num">{_t("Data as of")}</th>'
-            f'<th scope="col">{_t("Detail")}</th>'
-            f'</tr></thead><tbody>{"".join(rows)}</tbody></table>'
-        )
-    else:
-        table = f'<div class="panel-body muted">{_t("No input checks were declared.")}</div>'
-    # The conservative empty state points here, so open the evidence when the
-    # page's own inputs are not fully verified.
-    open_attr = "" if index_inputs_verified(report) else " open"
-    return f"""
-    <details class="panel evidence section" id="inputs"{open_attr}>
-      <summary><span class="panel-title" id="inputs-h">{_t("Input status")}</span>
-        <span class="aside">{_t("Evidence table")}</span></summary>
-      {table}
-      <div class="legend small muted">{_t("“Available” for CSV inputs means parsed, not freshness-verified. Unrecorded dates are never replaced with the report date.")}</div>
-    </details>
-    """
-
-
 def _sources_section(report: dict[str, Any]) -> str:
     sources = report.get("sources")
     if not isinstance(sources, list):
@@ -1242,7 +952,7 @@ def _method_disclaimer_section() -> str:
 def _report_toc(report: dict[str, Any]) -> str:
     toc_items = [
         ("summary", _t("Summary")),
-        ("conclusions", _t("Final conclusions by horizon")),
+        ("conclusions", _t("Final conclusions by time frame")),
     ]
     if isinstance(report.get("input_checks"), list) or _recorded_input_blockers(report):
         toc_items.append(("inputs", _t("Input status")))
@@ -1256,11 +966,11 @@ def _research_issue_body(report: dict[str, Any], *, published_at: str | None) ->
     """Permanent copy of a research issue: the desk plus method, inputs and sources."""
     sections = report["research_sections"]
     return (
-        render_desk_lead(report, _verdicts(report, gaps_anchor="inputs"))
+        render_desk_lead(report, plain_sentences(report), _verdicts(report, gaps_anchor="inputs"))
         + render_desk_sections(sections)
         + f'<section class="desk desk-notes">{_data_notes(report, with_checks=False)}'
         + f"{render_method_notes(sections, published_at=published_at)}</section>"
-        + _input_checks_section(report)
+        + _input_checks_section(report, open_evidence=bool(input_gap_counts(report)[0]))
         + _sources_section(report)
         + _method_disclaimer_section()
     )
@@ -1269,11 +979,32 @@ def _research_issue_body(report: dict[str, Any], *, published_at: str | None) ->
 def _research_index_body(report: dict[str, Any], recent_reports: list[dict[str, Any]]) -> str:
     full_issue = html.escape(report_filename(report), quote=True)
     return (
-        render_desk_lead(report, _verdicts(report))
+        render_desk_lead(report, plain_sentences(report), _verdicts(report))
         + render_desk_sections(report["research_sections"])
         + f'<section class="desk desk-notes">{_data_notes(report)}{_past_issues(recent_reports)}</section>'
         + f'<p><a href="{full_issue}">Permanent copy of this issue, with method and input records</a></p>'
     )
+
+
+def _report_age(
+    report: dict[str, Any], reports: list[dict[str, Any]] | None, now: dt.datetime | None
+) -> tuple[str, str]:
+    """(status badge, notice) of a permanent copy.
+
+    Without the published list the copy may have been replaced, so it is not called the latest.
+    """
+    if not str(report.get("expires_at") or "").strip():
+        return _status_badge("b-unk", "Expiry not recorded"), (
+            '<div class="notice" role="note">'
+            f'<p><strong>{_t("Legacy report format (v5).")}</strong></p>'
+            f'<p>{_t("This report does not record an expiry time, input checks or a source list. Their absence does not mean inputs were complete or that the report is still current.")}</p>'
+            '</div>'
+        )
+    reference_now = now or dt.datetime.now(dt.UTC)
+    state = issue_state(report, reference_now)
+    if latest_issue(reports or [], reference_now) is report:
+        return latest_status_badges(state), latest_issue_notice(report, state)
+    return past_status_badges(state), past_issue_notice(report, state)
 
 
 def render_report_html(
@@ -1281,6 +1012,7 @@ def render_report_html(
     *,
     reports: list[dict[str, Any]] | None = None,
     published_at: str | None = None,
+    now: dt.datetime | None = None,
 ) -> str:
     cadence = str(report.get("cadence", ""))
     cadence_en = CADENCE_LABELS_EN.get(cadence, cadence.title())
@@ -1292,28 +1024,7 @@ def render_report_html(
         f'<a href="archive.html">{_t("Archive")}</a> / '
         f'<span aria-current="page">{html.escape(as_of)} {_cadence_html(report)}</span></nav>'
     )
-    expires_text = str(report.get("expires_at") or "").strip()
-    if expires_text:
-        expires_day = expires_text[:10]
-        status = (
-            _status_badge("b-ok", "Current", " data-when-current hidden")
-            + _status_badge("b-warn", "Expired", " data-when-expired hidden")
-            + f'<noscript>{_status_badge("b-unk", "See validity")}</noscript>'
-        )
-        banner = (
-            '<div class="notice n-warn" role="note" data-when-expired hidden>'
-            f'<p><strong>{_t("This report has expired.")}</strong></p>'
-            f'<p>{_t(f"It was valid until {expires_day}. It is no longer a current public conclusion and is kept for reference only.")} '
-            f'<a href="index.html">{_t("See the latest report")}</a></p></div>'
-        )
-    else:
-        status = _status_badge("b-unk", "Expiry not recorded")
-        banner = (
-            '<div class="notice" role="note">'
-            f'<p><strong>{_t("Legacy report format (v5).")}</strong></p>'
-            f'<p>{_t("This report does not record an expiry time, input checks or a source list. Their absence does not mean inputs were complete or that the report is still current.")}</p>'
-            '</div>'
-        )
+    status, banner = _report_age(report, reports, now)
     toc = _report_toc(report)
     contract_version = str(
         report.get("contract_version") or f"model_recommendations.v{report.get('schema_version', '')}"
@@ -1356,7 +1067,7 @@ def render_report_html(
         {banner}{original_language_note(conclusions_html)}
         {summary_panel}
         {conclusions_html}
-        {_input_checks_section(report)}
+        {_input_checks_section(report, open_evidence=not index_inputs_verified(report))}
         {_sources_section(report)}
         {_method_disclaimer_section()}
       </article></div>"""
@@ -1370,14 +1081,14 @@ def render_report_html(
     )
 
 
-def _input_gap_counts(report: dict[str, Any]) -> tuple[int, int]:
-    checks = report.get("input_checks")
-    items = [item for item in checks if isinstance(item, dict)] if isinstance(checks, list) else []
-    return sum(item.get("status") in {"missing", "invalid", "stale"} for item in items), len(items)
+_VERDICT_RULE = (
+    "A high score is not enough on its own: short-term picks also need price confirmation, "
+    "and long-term picks need separate long-term evidence."
+)
 
 
 def _verdicts(report: dict[str, Any], *, gaps_anchor: str = "data") -> str:
-    """Published conclusions by horizon, next to the lead of a research issue."""
+    """Published conclusions by time frame, next to the lead of a research issue."""
     summary = _horizon_summary(report)
     rows = []
     for horizon, _label, _window in HORIZON_COLUMNS:
@@ -1387,28 +1098,19 @@ def _verdicts(report: dict[str, Any], *, gaps_anchor: str = "data") -> str:
         score = _horizon_summary_cell(report, horizon, summary) if summary is not None else ""
         score_html = f"<small>Top score {score}</small>" if score else ""
         rows.append(f"<div><dt>{_t(label)}<small>{_t(window)}</small></dt><dd>{conclusion}{score_html}</dd></div>")
-    gaps, total = _input_gap_counts(report)
+    gaps, total = input_gap_counts(report)
     gap_html = ""
     if gaps:
         text = f"{number_word(gaps).capitalize()} of {number_word(total)} inputs {'is' if gaps == 1 else 'are'} missing or stale."
         gap_html = f' <a href="#{gaps_anchor}">{_t(text)}</a>'
     return (
-        '<aside class="verdicts" aria-labelledby="verdicts-h"><h2 id="verdicts-h">Conclusions by horizon</h2>'
-        f'<dl>{"".join(rows)}</dl><p>Passing the score gate is not enough on its own.{gap_html}</p></aside>'
+        '<aside class="verdicts" aria-labelledby="verdicts-h"><h2 id="verdicts-h">Conclusions by time frame</h2>'
+        f'<dl>{"".join(rows)}</dl><p>{_t(_VERDICT_RULE)}{gap_html}</p></aside>'
     )
 
 
 def _data_notes(report: dict[str, Any], *, with_checks: bool = True) -> str:
-    rows = data_rows(report["research_sections"])
-    checks = report.get("input_checks")
-    for item in checks if with_checks and isinstance(checks, list) else []:
-        # An unknown check name may be an internal identifier and is never echoed.
-        if not isinstance(item, dict):
-            continue
-        status = str(item.get("status", "unknown"))
-        label = _CHECK_NAME_PAIRS.get(str(item.get("name")), "Other input")
-        value = _STATUS_BADGES.get(status, _STATUS_BADGES["unknown"])[1]
-        rows.append((label, value, status in {"missing", "invalid", "stale"}))
+    rows = data_rows(report["research_sections"]) + (input_rows(report) if with_checks else [])
     body = "".join(
         f'<li><span>{_t(label)}</span><span{" class=neg" if gap else ""}>{_t(value)}</span></li>'
         for label, value, gap in rows
@@ -1468,7 +1170,7 @@ def render_symbol_tags(symbols: list[str], *, empty_label: str = "None") -> str:
 
 def render_horizon_snapshot(report: dict[str, Any], *, linked: bool = False) -> str:
     if not any(symbols for *_, symbols in format_horizon_summary(report)):
-        return _not_recorded("None on any horizon")
+        return _not_recorded("None in any time frame")
     href = html.escape(report_filename(report), quote=True)
     cells = []
     for horizon, _label, _window, symbols in format_horizon_summary(report):
@@ -1496,11 +1198,11 @@ def render_index_horizons(report: dict[str, Any]) -> str:
     """Show final report conclusions without promoting candidates into recommendations."""
     summary = _horizon_summary(report)
     head = (
-        f'<th scope="col">{_t("Horizon")}</th>'
+        f'<th scope="col">{_t("Time frame")}</th>'
         f'<th scope="col">{_t("Final conclusion")}</th>'
     )
     if summary is not None:
-        head += f'<th scope="col" class="num">{_t("Max score / gate")}</th>'
+        head += f'<th scope="col" class="num">{_t("Top score / minimum score")}</th>'
     rows = []
     for horizon, _label, _window in HORIZON_COLUMNS:
         en_label, en_window = _HORIZON_LABELS[horizon]
@@ -1509,7 +1211,7 @@ def render_index_horizons(report: dict[str, Any]) -> str:
             conclusion = "".join(_sym(symbol) for symbol in symbols)
         else:
             reason = (
-                _t("Candidates did not meet the recommendation gate.")
+                _t("No candidate reached the minimum score.")
                 if index_threshold_unmet(report, horizon)
                 else _t("See input status in the full report for the reason.")
             )
@@ -1518,13 +1220,13 @@ def render_index_horizons(report: dict[str, Any]) -> str:
                 f'<span class="reason">{reason}</span>'
             )
         cells = (
-            f'<th scope="row" data-h="Horizon"><span class="hz-name">{_t(en_label)}</span>'
+            f'<th scope="row" data-h="Time frame"><span class="hz-name">{_t(en_label)}</span>'
             f'<span class="hz-window">{_t(en_window)}</span></th>'
             f'<td data-h="Final conclusion">{conclusion}</td>'
         )
         if summary is not None:
             cells += (
-                f'<td class="num" data-h="Max score / gate">'
+                f'<td class="num" data-h="Top score / minimum score">'
                 f"{_horizon_summary_cell(report, horizon, summary)}</td>"
             )
         rows.append(f"<tr>{cells}</tr>")
@@ -1533,8 +1235,8 @@ def render_index_horizons(report: dict[str, Any]) -> str:
         note = (
             '<div class="panel-body tips">'
             + _tip(
-                "Gate note",
-                _t("Max score covers all evaluated candidates. Meeting the score gate alone is not a recommendation; component, freshness and market-confirmation gates still apply. “Not evaluated” means no candidate was evaluated — it is not zero."),
+                "Score note",
+                _t("The top score covers all evaluated candidates. Reaching the minimum score is not a recommendation on its own; the component, freshness and market-confirmation checks still apply. “Not evaluated” means no candidate was evaluated — it is not zero."),
             )
             + "</div>"
         )
@@ -1563,28 +1265,28 @@ def render_index_empty_conclusion(report: dict[str, Any]) -> str:
     reason = _empty_recommendation_reason_html(report) if final_decisions_recorded(report) else ""
     if _all_thresholds_checked(report):
         if all_scores_below_threshold(report):
-            caveat = _t("Inputs were verified complete. The empty result is itself the conclusion: signals did not meet the gate; this is not missing data.")
+            caveat = _t("Inputs were verified complete. The empty result is itself the conclusion: no score was high enough; this is not missing data.")
         else:
             # Scores were at or above their gate, so the below-gate caveat
             # would contradict the reason line's "none entered" wording.
             caveat = _t("Inputs were verified complete. The empty result is itself the conclusion: signals did not enter the recommendation list; this is not missing data.")
         return (
             '<div class="notice n-info" role="note" style="margin:0 20px 16px">'
-            f'<p><strong>{_t("No horizon produced a qualifying recommendation this period.")}</strong></p>'
+            f'<p><strong>{_t("No time frame produced a qualifying recommendation this period.")}</strong></p>'
             f'<p>{caveat}</p>'
             f"{reason}</div>"
         )
     if index_inputs_verified(report):
         return (
             '<div class="notice n-warn" role="note" style="margin:0 20px 16px">'
-            f'<p><strong>{_t("No horizon produced a qualifying recommendation this period.")}</strong></p>'
-            f'<p>{_t("Inputs were verified complete. Ranking evidence is missing for one or more horizons, so whether signals met the gate remains unknown. See the full report.")}</p>'
+            f'<p><strong>{_t("No time frame produced a qualifying recommendation this period.")}</strong></p>'
+            f'<p>{_t("Inputs were verified complete. Ranking evidence is missing for one or more time frames, so whether any score was high enough remains unknown. See the full report.")}</p>'
             f"{reason}</div>"
         )
     return (
         '<div class="notice n-warn" role="note" style="margin:0 20px 16px">'
-        f'<p><strong>{_t("No horizon produced a qualifying recommendation, and inputs are incomplete.")}</strong></p>'
-        f'<p>{_t("Some inputs are missing, stale or unavailable, so this empty result cannot be read as “signals below the gate”. See input status in the full report.")}</p>'
+        f'<p><strong>{_t("No time frame produced a qualifying recommendation, and inputs are incomplete.")}</strong></p>'
+        f'<p>{_t("Some inputs are missing, stale or unavailable, so this empty result does not show that the scores were too low. See input status in the full report.")}</p>'
         f"{reason}</div>"
     )
 
@@ -1630,37 +1332,20 @@ def _no_reports_panel() -> str:
 def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None = None) -> str:
     sorted_reports = sorted(reports, key=lambda item: item["as_of"], reverse=True)
     reference_now = now or dt.datetime.now(dt.UTC)
-    latest = next((item for item in sorted_reports if not is_report_expired(item, now=reference_now)), None)
-    if latest is None and sorted_reports:
-        latest = sorted_reports[0]
+    latest = latest_issue(sorted_reports, reference_now)
     banner = ""
     if latest is None:
         main = _no_reports_panel()
     else:
         latest_filename = report_filename(latest)
-        expired = is_report_expired(latest, now=reference_now)
-        expires_text = str(latest.get("expires_at") or "").strip()
-        if expires_text:
+        if str(latest.get("expires_at") or "").strip():
             # The published state is visible without scripting; the client clock owns the flip.
-            live, gone = ("", " hidden") if not expired else (" hidden", "")
-            expires_day = expires_text[:10]
-            status = (
-                _status_badge("b-ok", "Current", f" data-when-current{live}")
-                + _status_badge("b-warn", "Expired", f" data-when-expired{gone}")
-            )
-            overline = (
-                f'<span data-when-current{live}>{_t("Latest publication")}</span>'
-                f'<span data-when-expired{gone}>{_t("Most recent · expired")}</span>'
-            )
-            banner = (
-                f'<div class="notice n-warn" role="note" data-when-expired{gone}>'
-                f'<p><strong>{_t("No current report is available.")}</strong></p>'
-                f'<p>{_t(f"The most recent report is shown below. It expired on {expires_day} and is kept for reference only; it is no longer a current public conclusion.")}</p></div>'
-            )
+            state = issue_state(latest, reference_now)
+            status, overline = latest_status_badges(state), latest_overline(state)
+            banner = latest_issue_notice(latest, state)
         else:
             status = _status_badge("b-unk", "Latest · expiry not recorded")
             overline = _t("Latest publication")
-            banner = ""
         as_of = str(latest.get("as_of", ""))
         main = f"""
         <section class="panel" id="latest" aria-labelledby="latest-h">
@@ -1693,8 +1378,8 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
       </aside>
     """
     intro = (
-        f'<h1>{_t("Research conclusions by horizon")}</h1>'
-        f'<p class="lead muted">{_t("Theme momentum, market confirmation and policy/news evidence, organised into research conclusions by horizon. All conclusions are non-personalised research output.")}</p>'
+        f'<h1>{_t("Research conclusions by time frame")}</h1>'
+        f'<p class="lead muted">{_t("Theme momentum, market confirmation and policy/news evidence, organised into research conclusions by time frame. All conclusions are non-personalised research output.")}</p>'
     )
     body = intro + banner + f'<div class="home-grid">{main}{aside}</div>'
     return _page_chrome(
@@ -1731,7 +1416,7 @@ def render_archive_card(report: dict[str, Any]) -> str:
         f'<td data-h="Cadence">{_cadence_html(report)}</td>'
         f'<td data-h="Main signals">{_theme_cell(report)}</td>'
         f'<td data-h="Recommended symbols">{symbols_html}</td>'
-        f'<td data-h="By horizon">{render_horizon_snapshot(report, linked=True)}</td></tr>'
+        f'<td data-h="By time frame">{render_horizon_snapshot(report, linked=True)}</td></tr>'
     )
 
 
@@ -1791,7 +1476,7 @@ def render_archive_html(reports: list[dict[str, Any]]) -> str:
             f'<th scope="col">{_t("Date")}</th><th scope="col">{_t("Cadence")}</th>'
             f'<th scope="col">{_t("Main signals")}</th>'
             f'<th scope="col">{_t("Recommended symbols")}</th>'
-            f'<th scope="col">{_t("By horizon")}</th>'
+            f'<th scope="col">{_t("By time frame")}</th>'
             f'</tr></thead><tbody>{rows}</tbody></table></div></section>'
         )
     total = len(sorted_reports)

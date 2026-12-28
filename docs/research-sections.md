@@ -25,9 +25,16 @@ The site headline and standfirst come from fixed rules in `research_desk.py`; no
 
 - Headline: the sector with primary rank 1, and where the shadow model ranks it. A gap of four
   or more ranks reads "but", a smaller one "and". With no positive trend it says so.
-- Standfirst: benchmark against its 200-day average, share of the stock pool above theirs, number
+- Three opening sentences (`plain_summary.py`): what the screen found, what that means and what it
+  does not mean. They follow the headline rules, count only funds with a full year of prices, and say
+  so when no sector gained, when funds could not be compared, or when a supplied input is missing or stale.
+- Note below them: benchmark against its 200-day average, share of the stock pool above theirs, number
   of watchlist stocks, and how many lack a filing or official item.
 - Stock table: figures are read back from the recorded reason texts. A missing figure is `n/a`.
+  Phones show three columns and "Watch for"; the open row holds the rest.
+- Age of an issue (`issue_validity.py`): `expires_at` stays seven days after the build. For three more
+  days the page says that the next issue is due; after that it warns that the issue is old. Display only.
+- Inputs that were not part of the run (`not_provided`) are not listed or counted as missing.
 
 The pages load only files published next to them, including the fonts and their licences.
 

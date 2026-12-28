@@ -8,7 +8,7 @@ The public line is deliberately conservative:
 
 * "empty" is decided from ``final_decisions.recommendations`` only, never from
   what a horizon column happens to display;
-* "all candidates stayed below the gate" is claimed only when the input checks
+* "every score was below the minimum score" is claimed only when the input checks
   and freshness evidence are complete *and* every horizon carries ranking
   evidence; otherwise the line says the result is not a below-gate conclusion;
 * degraded inputs are the union of ``input_checks`` and ``freshness``, with an
@@ -295,10 +295,10 @@ def _detail(facts: dict[str, Any]) -> str:
     threshold = facts["top_threshold"]
     if score is not None and threshold is not None:
         score_text, threshold_text = _score_texts(score, threshold)
-        return f"top {score_text} / gate {threshold_text}"
+        return f"top score {score_text} / minimum {threshold_text}"
     if score is not None:
         score_text, _ = _score_texts(score, None)
-        return f"top {score_text} (gate not recorded)"
+        return f"top score {score_text} (minimum score not recorded)"
     return "top score not recorded"
 
 
@@ -310,17 +310,17 @@ def _format_reason(facts: dict[str, Any]) -> str:
 
     if not facts["inputs_verified"]:
         head = f"degraded inputs ({degraded})" if degraded else "input status is incomplete or unverified"
-        return f"{head}; {scored}; this result is not evidence that signals failed the gate ({detail})"
+        return f"{head}; {scored}; this result does not show that the scores were too low ({detail})"
     if not facts["ranking_evidence_complete"]:
         return (
             "inputs were verified complete, but ranking evidence is incomplete; "
-            f"{scored}; this result is not evidence that signals failed the gate ({detail})"
+            f"{scored}; this result does not show that the scores were too low ({detail})"
         )
 
     if count is None:
         prefix = "candidate count not recorded"
     elif facts["all_scores_below_threshold"]:
-        prefix = f"{count} candidates screened; all remained below the gate"
+        prefix = f"{count} candidates screened; every score was below the minimum score"
     else:
         prefix = f"{count} candidates screened; none entered the recommendation list"
     return f"{prefix} ({detail})"

@@ -398,7 +398,7 @@ def test_render_index_html_prefers_non_expired_report_as_latest() -> None:
     assert "Read full report" in latest_section
 
 
-def test_render_index_html_marks_expired_when_only_expired_reports_remain() -> None:
+def test_render_index_html_marks_overdue_when_only_expired_reports_remain() -> None:
     expired = build_sample_report()
     expired["as_of"] = "2026-05-30"
     expired["expires_at"] = "2020-01-01T00:00:00Z"
@@ -406,6 +406,6 @@ def test_render_index_html_marks_expired_when_only_expired_reports_remain() -> N
     html = render_index_html([expired], now=dt.datetime(2026, 6, 1, tzinfo=dt.UTC))
     latest_section = html.split('id="latest"', 1)[1]
 
-    assert "Expired" in latest_section
+    assert "Old, next issue overdue" in latest_section
 
 

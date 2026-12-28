@@ -115,11 +115,11 @@ pre-truncation `final_decisions.candidate_count`, the highest
 `horizon_summary.*.max_score` with its own `threshold`, and degraded inputs.
 Degraded inputs are the union of non-available `input_checks` rows and invalid
 `freshness` entries; an invalid freshness entry takes priority over an
-`available` check. The line says all horizons are below the gate only when the input checks are
+`available` check. The line says every score was below the minimum score only when the input checks are
 complete, all three horizons carry ranking evidence, and every horizon maximum
-is below its own threshold. Otherwise it says the result is not a below-gate
-conclusion. The report page's caveat makes the same distinction: it claims the
-signals missed the gate only when every horizon maximum is below its threshold.
+is below its own threshold. Otherwise it says the result does not show that the
+scores were too low. The report page's caveat makes the same distinction: it claims the
+no score was high enough only when every horizon maximum is below its threshold.
 Older reports without `final_decisions.candidate_count` fall back
 to `summary.candidate_universe_count`, which may omit theme-only candidates.
 When neither is recorded the count is omitted rather than inferred from the
@@ -130,7 +130,8 @@ derived empty-recommendation explanation.
 The line never echoes input `detail` or an unmapped check name, changes a gate,
 or promotes a watchlist candidate. Only the known input names are published in
 the reason line; unknown check names are reduced to a count under “other inputs”. The input-status table shows a generic “other inputs” label instead
-of an unknown raw name. `detail` remains the sanitized diagnostic field.
+of an unknown raw name. An input with `detail` `not_provided` was not part of the run: the page names it in
+one line under the table and does not list or count it as missing. `detail` remains the sanitized diagnostic field.
 
 Each source has an absolute HTTP(S) `url` without userinfo, non-empty string
 `type`, a required `fetched_at` that is a timezone-aware ISO datetime or `null`,

@@ -64,12 +64,12 @@ def test_report_page_states_expiry_instant_statically_and_marks_legacy_unknown()
     assert "Not recorded (legacy report)" in legacy_page
 
 
-def test_home_expired_latest_keeps_expired_badge_and_banner() -> None:
+def test_home_overdue_latest_shows_overdue_badge_and_banner() -> None:
     report = build_sample_report()
     report["expires_at"] = "2020-01-01T00:00:00Z"
     page = render_index_html([report], now=dt.datetime(2026, 6, 1, tzinfo=dt.UTC))
-    assert "Expired" in page
-    assert "No current report is available." in page
+    assert "Old, next issue overdue" in page
+    assert "This issue is old, and the next one is overdue." in page
     assert 'id="latest"' in page
 
 
@@ -89,8 +89,7 @@ def test_horizon_summary_absent_hides_score_column() -> None:
     report = build_sample_report()
     report["final_decisions"].pop("horizon_summary", None)
     page = render_report_html(report)
-    assert "Max score / gate" not in page
-    assert "Max score / gate" not in page
+    assert "Top score / minimum score" not in page
 
 
 def test_threshold_is_read_from_report_not_hardcoded() -> None:
@@ -111,7 +110,7 @@ def test_input_checks_statuses_distinct_and_null_date_not_substituted() -> None:
     report["input_checks"] = [
         {"name": "political_events", "detail": "fresh", "status": "available", "as_of": "2026-05-29"},
         {"name": "political_watchlist", "detail": "parsed", "status": "available", "as_of": None},
-        {"name": "ai_signal", "detail": "not_provided", "status": "missing", "as_of": None},
+        {"name": "ai_signal", "detail": "context_missing", "status": "missing", "as_of": None},
         {"name": "theme_momentum", "detail": "expired_context", "status": "stale", "as_of": "2026-05-20"},
         {"name": "market_confirmation", "detail": "context_unavailable", "status": "invalid", "as_of": None},
         {"name": "extra_input", "detail": "unknown_state", "status": "unknown", "as_of": None},
@@ -155,7 +154,7 @@ def test_absent_optional_additions_hide_sections_for_v5() -> None:
     page = render_report_html(report)
     assert 'id="inputs"' not in page
     assert 'id="sources"' not in page
-    assert "Max score / gate" not in page
+    assert "Top score / minimum score" not in page
 
 
 def test_watchlist_and_overflow_never_rendered_as_picks() -> None:
@@ -230,7 +229,7 @@ def test_missing_ranking_evidence_is_not_presented_as_below_threshold() -> None:
     report = _contract_valid_missing_ranking_report()
     page = render_report_html(report)
     conclusions = page.split('id="conclusions"', 1)[1]
-    assert "Candidates did not meet the gate" not in page
+    assert "No candidate reached the minimum score" not in page
     assert conclusions.count("No recommendation this period") == 3
     assert conclusions.count("See input status below for the reason.") == 3
     # The homepage keeps the same honest unknown state for this fixture.
@@ -243,10 +242,10 @@ def test_verified_inputs_without_rankings_keep_homepage_conclusion_unknown() -> 
     assert index_inputs_verified(report)
     page = render_index_html([report])
     assert "Inputs were verified complete" in page
-    assert "Ranking evidence is missing for one or more horizons" in page
+    assert "Ranking evidence is missing for one or more time frames" in page
     assert "inputs are incomplete" not in page
     assert "Some inputs are missing, stale or unavailable" not in page
-    assert "signals did not meet the gate" not in page
+    assert "no score was high enough; this" not in page
 
 
 def test_filenames_links_and_method_href_unchanged() -> None:
@@ -369,12 +368,12 @@ def test_home_status_is_bound_to_the_expiry_instant_not_the_publication_run() ->
     assert '<span data-expires="2026-11-07T06:00:00Z"></span>' in page
     assert _expiry_hooks(page) == {
         "visible": ["b-ok data-when-current"],
-        "hidden": ["b-warn data-when-expired"],
+        "hidden": ["b-unk data-when-due", "b-warn data-when-overdue"],
     }
     assert '<span data-when-current>' in page
-    assert '<span data-when-expired hidden>' in page
-    # The expired notice ships hidden and only the client clock can reveal it.
-    assert '<div class="notice n-warn" role="note" data-when-expired hidden>' in page
+    assert '<span data-when-overdue hidden>' in page
+    # Both notices ship hidden and only the client clock can reveal them.
+    assert page.count('role="note" data-when-due hidden>') == page.count('role="note" data-when-overdue hidden>') == 1
 
 
 def test_home_expired_at_publication_shows_expired_and_keeps_current_hidden() -> None:
@@ -383,11 +382,11 @@ def test_home_expired_at_publication_shows_expired_and_keeps_current_hidden() ->
     page = render_index_html([report], now=dt.datetime(2026, 6, 1, tzinfo=dt.UTC))
 
     assert _expiry_hooks(page) == {
-        "visible": ["b-warn data-when-expired"],
-        "hidden": ["b-ok data-when-current"],
+        "visible": ["b-warn data-when-overdue"],
+        "hidden": ["b-ok data-when-current", "b-unk data-when-due"],
     }
-    assert '<div class="notice n-warn" role="note" data-when-expired>' in page
-    assert "No current report is available." in page
+    assert '<div class="notice n-warn" role="note" data-when-overdue>' in page
+    assert "This issue is old, and the next one is overdue." in page
 
 
 def test_legacy_home_status_stays_unknown_and_emits_no_expiry_hooks() -> None:
@@ -454,7 +453,7 @@ def test_archived_input_diagnostics_never_echo_unknown_warning_or_infer_health()
 # --- F1: zero-pick summary must not imply complete inputs merely missed a gate ---
 
 _HEALTHY_WAIT_EN = "wait for clearer theme and price confirmation"
-_INCOMPLETE_NOTICE_EN = "cannot be read as “signals below the gate”"
+_INCOMPLETE_NOTICE_EN = "does not show that the scores were too low"
 
 
 def _f1_incomplete_report() -> dict:
@@ -521,7 +520,7 @@ def test_f1_unverified_zero_pick_lead_does_not_imply_signals_missed_gate() -> No
         assert not index_inputs_verified(report), name
         lead = _lead(render_report_html(report))
         assert _HEALTHY_WAIT_EN not in lead, name
-        assert "inputs are incomplete" in lead and "cannot be read as signals below the gate" in lead, name
+        assert "inputs are incomplete" in lead and "does not show that the scores were too low" in lead, name
 
 
 def test_f1_unverified_zero_pick_report_shows_same_warning_as_index() -> None:
@@ -564,7 +563,7 @@ def test_f1_verified_inputs_missing_rankings_stay_unknown_on_report() -> None:
     report = _contract_valid_missing_ranking_report()
     report_page = render_report_html(report)
     lead = _lead(report_page)
-    assert "whether signals met the gate remains unknown" in lead
+    assert "whether any score was high enough remains unknown" in lead
     notice = _empty_notice(report_page)
     assert notice == _empty_notice(render_index_html([report]))
 
@@ -580,7 +579,7 @@ def test_f1_expired_unverified_report_keeps_expiry_banner_and_warning() -> None:
     report = _f1_untrusted_report()
     report["expires_at"] = "2020-01-01T00:00:00Z"
     page = render_report_html(report)
-    assert '<div class="notice n-warn" role="note" data-when-expired hidden>' in page
+    assert '<div class="notice n-warn" role="note" data-when-expired>' in page
     assert "This report has expired." in page
 
 
@@ -611,12 +610,12 @@ def _assert_unverified_everywhere(report: dict, label: str) -> None:
     report_page = render_report_html(report)
     index_page = render_index_html([report])
     lead = _lead(report_page)
-    assert "inputs are incomplete" in lead and "cannot be read as signals below the gate" in lead, label
+    assert "inputs are incomplete" in lead and "does not show that the scores were too low" in lead, label
     notice = _empty_notice(report_page)
     assert 'class="notice n-warn"' in notice, label
     assert notice == _empty_notice(index_page), label
     for page in (report_page, index_page):
-        assert "Candidates did not meet the" not in page, label
+        assert "No candidate reached the minimum score" not in page, label
     conclusions = report_page.split('id="conclusions"', 1)[1]
     assert "Verified: stay in cash" not in conclusions, label
     assert "Verified: stay in cash" not in conclusions, label
@@ -628,7 +627,8 @@ def test_r1_missing_market_confirmation_is_not_verified_complete() -> None:
     report = _r1_market_confirmation_missing_report()
     report_page = render_report_html(report)
     inputs = report_page.split('id="inputs"', 1)[1].split("</section>", 1)[0]
-    assert "Missing" in inputs and "Missing" in inputs
+    # An input that was not part of the run is named, but not listed as a fault.
+    assert "Missing" not in inputs and "Not part of this run: Market confirmation." in inputs
     _assert_unverified_everywhere(report, "market_confirmation_missing")
 
 
@@ -714,7 +714,7 @@ def test_r1_fully_healthy_zero_pick_shows_verified_stay_in_cash_everywhere() -> 
     assert 'class="notice n-info"' in notice
     assert notice == _empty_notice(index_page)
     assert report_page.split('id="conclusions"', 1)[1].count("Verified: stay in cash") == 3
-    assert index_page.count("Candidates did not meet the recommendation gate.") == 3
+    assert index_page.count("No candidate reached the minimum score.") == 3
 
 
 def test_r1_genuine_picks_are_unaffected_by_missing_checks() -> None:
