@@ -1,4 +1,4 @@
-"""Optional reader for the Russell 1000 multi-factor feature snapshot (UsEquitySnapshotPipelines).
+"""Optional reader for the Russell 1000 multi-factor feature snapshot (QuantResearch).
 
 The producer publishes only to a private bucket and to GitHub Actions artifacts, and neither is
 readable without credentials, so scheduled QAR runs use the curated fallback pool and compute

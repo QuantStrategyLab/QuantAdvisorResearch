@@ -1,7 +1,7 @@
 """Static configuration for the stock research module: pool, news feeds, themes.
 
 Ported from PoliticalEventTrackingResearch (feeds, aliases), ResearchSignalContextPipelines
-(theme taxonomy and exposure) and UsEquitySnapshotPipelines (feature set). Reading-only: no
+(theme taxonomy and exposure) and QuantResearch (feature set). Reading-only: no
 broker, account or trading configuration lives here.
 """
 
