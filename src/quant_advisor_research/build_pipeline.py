@@ -13,13 +13,13 @@ from urllib.request import urlopen
 
 from .advisory_report import (
     AISignalValidationError,
+    _write_report_files,
     build_advisory_report,
     load_trusted_ai_signal,
-    render_markdown,
+    parse_date,
     write_json,
     write_text,
 )
-from .artifacts import write_report_manifest
 from .market_confirmation import (
     EXCLUDED_SYMBOLS,
     PriceBar,
@@ -77,10 +77,6 @@ class BuildPipelineResult:
     top3_candidates_latest_json: Path | None = None
     site_output_dir: Path | None = None
     recovered_report_count: int = 0
-
-
-def parse_date(value: str) -> dt.date:
-    return dt.date.fromisoformat(value.strip())
 
 
 def default_daily_as_of(today: dt.date | None = None) -> dt.date:
@@ -236,6 +232,11 @@ def recover_published_reports(
     return paths
 
 
+def _require_spy(benchmark: str) -> None:
+    if benchmark.strip().upper() != "SPY":
+        raise ValueError(f"sector_momentum requires benchmark='SPY', got {benchmark!r}")
+
+
 def load_sector_momentum_artifact(
     *,
     as_of: dt.date,
@@ -247,10 +248,7 @@ def load_sector_momentum_artifact(
 ) -> dict[str, object]:
     """Load/fetch US sector ETF + SPY daily bars and evaluate TSMOM + shadow Residual Momentum."""
 
-    normalized_benchmark = benchmark.strip().upper()
-    if normalized_benchmark != "SPY":
-        raise ValueError(f"sector_momentum requires benchmark='SPY', got {benchmark!r}")
-
+    _require_spy(benchmark)
     sector_momentum, _stock, _provenance = load_research_inputs(
         as_of=as_of,
         proxy_urls=proxy_urls,
@@ -311,13 +309,12 @@ def load_research_inputs(
         )
 
     spy_bars, spy_record = _load("SPY")
-    provenance = [spy_record]
     etf_bars: dict[str, list[PriceBar]] = {}
     etf_records = []
     for ticker in US_SECTOR_ETF_TICKERS:
         etf_bars[ticker], record = _load(ticker)
         etf_records.append(record)
-    provenance += etf_records
+    provenance = [spy_record, *etf_records]
     stock_screen = None
     if include_stocks:
         stock_screen, stock_records = _build_stocks(
@@ -406,6 +403,28 @@ def _load_locked_report(report_json: Path, as_of: dt.date) -> dict[str, object] 
     return None
 
 
+def _publish_candidates(
+    report_paths: list[Path], site_output: Path, site_url: str, dated: Path, latest: Path
+) -> None:
+    """Write dated exports and prefer the newest sector report, even on backfills."""
+    exports = []
+    for path in report_paths:
+        report = json.loads(path.read_text(encoding="utf-8"))
+        as_of = str(report.get("as_of") or "")
+        if not as_of:
+            continue
+        payload = build_top3_candidates_for_report(report, site_url=site_url)
+        write_json(site_output / f"top3_candidates_{as_of}.json", payload)
+        exports.append((isinstance(report.get("sector_momentum"), dict), as_of, payload))
+
+    if exports:
+        _, _, newest = max(exports, key=lambda item: item[:2])
+        write_json(site_output / "top3_candidates_latest.json", newest)
+    else:
+        for path in (dated, latest):
+            copy_if_different(path, site_output / path.name)
+
+
 def build_advisory_artifacts(
     *,
     as_of: dt.date,
@@ -437,18 +456,12 @@ def build_advisory_artifacts(
 ) -> BuildPipelineResult:
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    resolved_political_events = existing_optional_path(political_events_path) if political_events_path else None
-    if political_events_path and resolved_political_events is None:
-        required_path(political_events_path, label="political events")
-    resolved_political_watchlist = (
-        existing_optional_path(political_watchlist_path) if political_watchlist_path else None
-    )
-    if political_watchlist_path and resolved_political_watchlist is None:
-        required_path(political_watchlist_path, label="political watchlist")
-    resolved_theme_momentum = existing_optional_path(theme_momentum_path)
-    resolved_ai_signal = required_path(ai_signal_path, label="ai signal") if ai_signal_path else None
+    events = required_path(political_events_path, label="political events") if political_events_path else None
+    watchlist = required_path(political_watchlist_path, label="political watchlist") if political_watchlist_path else None
+    theme_momentum = existing_optional_path(theme_momentum_path)
+    ai_signal = required_path(ai_signal_path, label="ai signal") if ai_signal_path else None
 
-    is_standalone = not resolved_political_events and not resolved_political_watchlist
+    date = as_of.isoformat()
     proxy_urls = load_proxy_urls(
         proxy_list_path=market_proxy_list,
         proxy_urls_text=market_proxy_urls,
@@ -457,11 +470,10 @@ def build_advisory_artifacts(
     sector_momentum: dict[str, object] | None = None
     stock_screen: dict[str, object] | None = None
     data_provenance: list[dict[str, object]] | None = None
-    report_json = output / f"advisory_report_{as_of.isoformat()}.json"
-    existing_locked_report = None if overwrite_existing else _load_locked_report(report_json, as_of)
-    if is_standalone and existing_locked_report is None:
-        if market_benchmark.strip().upper() != "SPY":
-            raise ValueError(f"sector_momentum requires benchmark='SPY', got {market_benchmark!r}")
+    report_json = output / f"advisory_report_{date}.json"
+    report = None if overwrite_existing else _load_locked_report(report_json, as_of)
+    if not events and not watchlist and report is None:
+        _require_spy(market_benchmark)
         sector_momentum, stock_screen, data_provenance = load_research_inputs(
             as_of=as_of,
             proxy_urls=proxy_urls,
@@ -472,13 +484,12 @@ def build_advisory_artifacts(
 
     market_path = existing_optional_path(market_confirmation_path)
     if market_path is None:
-        generated_market_path = output / f"market_confirmation_{as_of.isoformat()}.csv"
         market_path = build_market_confirmation_artifact(
             as_of=as_of,
-            political_watchlist_path=resolved_political_watchlist,
-            ai_signal_path=resolved_ai_signal,
-            theme_momentum_path=resolved_theme_momentum,
-            output_path=generated_market_path,
+            political_watchlist_path=watchlist,
+            ai_signal_path=ai_signal,
+            theme_momentum_path=theme_momentum,
+            output_path=output / f"market_confirmation_{date}.csv",
             benchmark=market_benchmark,
             max_symbols=market_max_symbols,
             request_pause_seconds=market_request_pause_seconds,
@@ -490,64 +501,36 @@ def build_advisory_artifacts(
             cache_max_age_days=market_cache_max_age_days,
         )
 
-    report_md = output / f"advisory_report_{as_of.isoformat()}.md"
+    report_md = report_json.with_suffix(".md")
     report_manifest = Path(f"{report_json}.manifest.json")
 
-    locked_existing = existing_locked_report is not None
-    if existing_locked_report is not None:
-        report = existing_locked_report
-        print(f"advisory_report_locked: preserving existing report for as_of={as_of.isoformat()}")
-
-    if not locked_existing:
+    locked = report is not None
+    if locked:
+        print(f"advisory_report_locked: preserving existing report for as_of={date}")
+    else:
         report = build_advisory_report(
-            as_of=as_of.isoformat(),
+            as_of=date,
             cadence=cadence,
-            political_events_path=resolved_political_events,
-            political_watchlist_path=resolved_political_watchlist,
-            ai_signal_path=resolved_ai_signal,
-            theme_momentum_path=resolved_theme_momentum,
+            political_events_path=events,
+            political_watchlist_path=watchlist,
+            ai_signal_path=ai_signal,
+            theme_momentum_path=theme_momentum,
             market_confirmation_path=market_path,
             sector_momentum=sector_momentum,
             stock_screen=stock_screen,
             data_provenance=data_provenance,
             max_candidates=max_candidates,
         )
-        write_json(report_json, report)
-        write_text(report_md, render_markdown(report))
-        write_report_manifest(
-            report=report,
-            report_path=report_json,
-            markdown_path=report_md,
-            manifest_path=report_manifest,
-            repository=os.environ.get("GITHUB_REPOSITORY"),
-            git_sha=os.environ.get("GITHUB_SHA"),
-            run_id=os.environ.get("GITHUB_RUN_ID"),
-            run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
-        )
-    else:
-        if not report_md.exists():
-            write_text(report_md, render_markdown(report))
-        if not report_manifest.exists():
-            write_report_manifest(
-                report=report,
-                report_path=report_json,
-                markdown_path=report_md,
-                manifest_path=report_manifest,
-                repository=os.environ.get("GITHUB_REPOSITORY"),
-                git_sha=os.environ.get("GITHUB_SHA"),
-                run_id=os.environ.get("GITHUB_RUN_ID"),
-                run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
-            )
+    _write_report_files(report, report_json, report_md, report_manifest, locked=locked)
 
     top3_payload = build_top3_candidates_for_report(report, site_url=site_url)
-    top3_candidates_json = output / f"top3_candidates_{as_of.isoformat()}.json"
+    top3_candidates_json = output / f"top3_candidates_{date}.json"
     top3_candidates_latest_json = output / "top3_candidates_latest.json"
-    if not (locked_existing and top3_candidates_json.exists()):
+    if not locked or not top3_candidates_json.exists():
         write_json(top3_candidates_json, top3_payload)
     write_json(top3_candidates_latest_json, top3_payload)
 
-    monthly_review_json: Path | None = None
-    monthly_review_md: Path | None = None
+    monthly_review_json = monthly_review_md = None
     if monthly_review:
         previous = None
         resolved_previous = existing_optional_path(previous_report_path)
@@ -559,8 +542,8 @@ def build_advisory_artifacts(
             current_report_path=report_json,
             previous_report_path=resolved_previous or "",
         )
-        monthly_review_json = output / f"monthly_review_{as_of.isoformat()}.json"
-        monthly_review_md = output / f"monthly_review_{as_of.isoformat()}.md"
+        monthly_review_json = output / f"monthly_review_{date}.json"
+        monthly_review_md = monthly_review_json.with_suffix(".md")
         write_json(monthly_review_json, review)
         write_text(monthly_review_md, render_monthly_review_markdown(review))
 
@@ -573,17 +556,12 @@ def build_advisory_artifacts(
                 history_dir=output / "history",
                 current_as_of=as_of,
             )
-        report_paths = [report_json, *recovered_report_paths]
-    else:
-        report_paths = [report_json]
-    if site_output:
         report_paths = list(require_publish_candidates(report_json, recovered_report_paths).selected_paths)
         preflight_publish_destinations(report_paths)
     else:
-        report_paths = unique_report_paths_by_content(report_paths)
+        report_paths = unique_report_paths_by_content([report_json])
 
-    recommendation_review_json: Path | None = None
-    recommendation_review_md: Path | None = None
+    recommendation_review_json = recommendation_review_md = None
     if recommendation_review:
         review = build_recommendation_review(
             report_paths=report_paths,
@@ -593,8 +571,8 @@ def build_advisory_artifacts(
             cache_max_age_days=market_cache_max_age_days,
             use_network=False,
         )
-        recommendation_review_json = output / f"recommendation_review_{as_of.isoformat()}.json"
-        recommendation_review_md = output / f"recommendation_review_{as_of.isoformat()}.md"
+        recommendation_review_json = output / f"recommendation_review_{date}.json"
+        recommendation_review_md = recommendation_review_json.with_suffix(".md")
         write_json(recommendation_review_json, review)
         write_text(recommendation_review_md, render_recommendation_review_markdown(review))
 
@@ -607,35 +585,14 @@ def build_advisory_artifacts(
             mandatory_current=report_json,
             recovered_history=recovered_report_paths,
         )
-        for path in report_paths:
-            copy_if_different(Path(path), site_output / Path(path).name)
-        copy_if_different(report_md, site_output / report_md.name)
-        copy_if_different(report_manifest, site_output / report_manifest.name)
-        # Emit/preserve dated top3_candidates_<as_of>.json for every published report
-        # and point top3_candidates_latest.json strictly to the latest as_of (never regressing on backfills).
-        loaded_for_export: list[tuple[str, bool, dict[str, object]]] = []
-        for path in report_paths:
-            loaded = json.loads(Path(path).read_text(encoding="utf-8"))
-            rep_as_of = str(loaded.get("as_of") or "")
-            if not rep_as_of:
-                continue
-            exported = build_top3_candidates_for_report(loaded, site_url=site_url)
-            write_json(site_output / f"top3_candidates_{rep_as_of}.json", exported)
-            is_v2 = isinstance(loaded.get("sector_momentum"), dict)
-            loaded_for_export.append((rep_as_of, is_v2, exported))
-        v2_exports = [item for item in loaded_for_export if item[1]]
-        latest_pool = v2_exports or loaded_for_export
-        if latest_pool:
-            latest_export = max(latest_pool, key=lambda item: item[0])[2]
-            write_json(site_output / "top3_candidates_latest.json", latest_export)
-        else:
-            copy_if_different(top3_candidates_json, site_output / top3_candidates_json.name)
-            copy_if_different(top3_candidates_latest_json, site_output / top3_candidates_latest_json.name)
+        for path in (*report_paths, report_md, report_manifest):
+            copy_if_different(path, site_output / path.name)
+        _publish_candidates(report_paths, site_output, site_url, top3_candidates_json, top3_candidates_latest_json)
         if recommendation_review_json and recommendation_review_md:
-            copy_if_different(recommendation_review_json, site_output / recommendation_review_json.name)
-            copy_if_different(recommendation_review_md, site_output / recommendation_review_md.name)
+            for path in (recommendation_review_json, recommendation_review_md):
+                copy_if_different(path, site_output / path.name)
 
-    write_github_output({"as_of": as_of.isoformat(), "report_path": str(report_json)})
+    write_github_output({"as_of": date, "report_path": str(report_json)})
     return BuildPipelineResult(
         as_of=as_of,
         output_dir=output,
