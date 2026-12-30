@@ -25,7 +25,7 @@ from ._site_css import (
     SITE_BASE_CSS,
     SITE_MEDIA_CSS,
 )
-from .advisory_report import display_number, display_percent, sector_label, theme_label
+from .advisory_report import as_float, dedupe, display_number, display_percent, sector_label, theme_label
 from .archive_language import archived_text, original_language_note
 from .input_status import (
     _check_summary,
@@ -127,11 +127,9 @@ MAIN_SITE_URL = "/"
 
 CADENCE_LABELS_EN = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
 
-_HORIZON_LABELS = {
-    "long": ("Long", "1–3 years"),
-    "medium": ("Medium", "2–12 weeks"),
-    "short": ("Short", "1–10 trading days"),
-}
+_HORIZON_LABELS = {key: (label, window) for key, label, window in HORIZON_COLUMNS}
+# The HTML uses typographic ranges. The public column data uses ASCII.
+_HTML_HORIZONS = tuple((key, label, window.replace("-", "–")) for key, label, window in HORIZON_COLUMNS)
 
 _MONTHS_EN = (
     "January", "February", "March", "April", "May", "June",
@@ -223,22 +221,8 @@ _PAGE_CSS = {
 }
 
 
-def _cadence_html(report: dict[str, Any]) -> str:
-    cadence = str(report.get("cadence", ""))
-    return _t(CADENCE_LABELS_EN.get(cadence, cadence.title()))
-
-
-_ISSUE_MONTHS_EN = (
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-)
-
 # How one step between issues is named in the trend end labels.
-_TREND_PERIODS = {
-    "daily": ("day", "days"),
-    "weekly": ("week", "weeks"),
-    "monthly": ("month", "months"),
-}
+_TREND_PERIODS = {"daily": "days", "weekly": "weeks", "monthly": "months"}
 
 
 def _issue_date_text(value: Any) -> str:
@@ -246,7 +230,7 @@ def _issue_date_text(value: Any) -> str:
     day = _parse_date(value)
     if day is None:
         return str(value or "").strip()
-    return f"{_ISSUE_MONTHS_EN[day.month - 1]} {day.day}, {day.year}"
+    return f"{_MONTHS_EN[day.month - 1][:3]} {day.day}, {day.year}"
 
 
 def issue_number(report: dict[str, Any], reports: list[dict[str, Any]] | None = None) -> int | None:
@@ -277,8 +261,7 @@ def render_issue_masthead(report: dict[str, Any], *, reports: list[dict[str, Any
     Without the full published list only cadence and date are shown.
     """
     number = issue_number(report, reports)
-    cadence = str(report.get("cadence", ""))
-    cadence_en = CADENCE_LABELS_EN.get(cadence, cadence.title())
+    cadence_en = cadence_label(report)
     parts = [f"Issue {number}"] if number else []
     parts.extend(part for part in (cadence_en, _issue_date_text(report.get("as_of"))) if part)
     if not parts:
@@ -313,36 +296,17 @@ def _trend_history(
             continue
         keyed[item_as_of] = item
     # The page being rendered supplies its own point, not a stale copy.
-    keyed.pop(as_of, None)
     keyed[as_of] = report
-    ordered = sorted(keyed.values(), key=lambda item: str(item.get("as_of", "")))
-    return ordered[-TREND_WINDOW:]
+    return [keyed[date] for date in sorted(keyed)[-TREND_WINDOW:]]
 
 
-def _trend_scores(
-    report: dict[str, Any], reports: list[dict[str, Any]] | None, horizon: str
-) -> list[float]:
-    scores: list[float] = []
-    for item in _trend_history(report, reports):
-        summary = _horizon_summary(item)
-        entry = summary.get(horizon) if isinstance(summary, dict) else None
-        score = entry.get("max_score") if isinstance(entry, dict) else None
-        if isinstance(score, (int, float)) and not isinstance(score, bool):
-            scores.append(max(0.0, min(1.0, float(score))))
-    return scores
-
-
-def _trend_threshold(report: dict[str, Any], horizon: str) -> float | None:
-    summary = _horizon_summary(report)
-    entry = summary.get(horizon) if isinstance(summary, dict) else None
-    threshold = entry.get("threshold") if isinstance(entry, dict) else None
-    if isinstance(threshold, (int, float)) and not isinstance(threshold, bool):
-        return max(0.0, min(1.0, float(threshold)))
+def _confidence_value(summary: dict[str, Any] | None, horizon: str, field: str) -> float | None:
+    """Clamp only chart values. The score cells show the recorded numbers."""
+    entry = summary.get(horizon) if summary is not None else None
+    value = entry.get(field) if isinstance(entry, dict) else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0.0, min(1.0, float(value)))
     return None
-
-
-def _svg_number(value: float) -> str:
-    return f"{value:g}"
 
 
 def render_confidence_sparkline(
@@ -352,10 +316,13 @@ def render_confidence_sparkline(
     reports: list[dict[str, Any]] | None = None,
 ) -> str:
     """Inline SVG of this horizon's best score over the last issues, or nothing."""
-    scores = _trend_scores(report, reports, horizon)
+    scores = [
+        score for item in _trend_history(report, reports)
+        if (score := _confidence_value(_horizon_summary(item), horizon, "max_score")) is not None
+    ]
     if len(scores) < TREND_MIN_POINTS:
         return ""
-    threshold = _trend_threshold(report, horizon)
+    threshold = _confidence_value(_horizon_summary(report), horizon, "threshold")
     count = len(scores)
     step = SPARKLINE_WIDTH / (count - 1)
     # Scale to the observed range (threshold included) so small moves stay visible.
@@ -369,30 +336,28 @@ def render_confidence_sparkline(
         return SPARKLINE_HEIGHT * (1.0 - (value - low) / span)
 
     points = " ".join(
-        f"{_svg_number(index * step)},{_svg_number(y_of(score))}"
+        f"{index * step:g},{y_of(score):g}"
         for index, score in enumerate(scores)
     )
+    aria_en = f"Best score over the last {count} issues"
     threshold_line = ""
     threshold_attr = ""
     if threshold is not None:
-        threshold_y = _svg_number(y_of(threshold))
+        threshold_y = f"{y_of(threshold):g}"
         threshold_attr = f' data-threshold="{threshold:.2f}"'
         threshold_line = (
             f'<line class="sparkline-threshold" x1="0" y1="{threshold_y}" '
-            f'x2="{_svg_number(SPARKLINE_WIDTH)}" y2="{threshold_y}" '
+            f'x2="{SPARKLINE_WIDTH:g}" y2="{threshold_y}" '
             f'stroke="var(--meter-threshold)" stroke-width="2" stroke-dasharray="3 3" '
             'vector-effect="non-scaling-stroke"></line>'
         )
-    if threshold is not None:
-        aria_en = f"Best score over the last {count} issues, minimum score {threshold:.2f}"
-    else:
-        aria_en = f"Best score over the last {count} issues"
-    unit_singular, unit_plural = _TREND_PERIODS.get(str(report.get("cadence", "")), ("week", "weeks"))
-    left_en = f"{count} {unit_singular if count == 1 else unit_plural} ago"
+        aria_en += f", minimum score {threshold:.2f}"
+    unit = _TREND_PERIODS.get(str(report.get("cadence", "")), "weeks")
+    left_en = f"{count} {unit} ago"
     return (
         f'<figure class="sparkline" data-points="{count}"{threshold_attr}>'
-        f'<svg class="sparkline-svg" viewBox="0 0 {_svg_number(SPARKLINE_WIDTH)} '
-        f'{_svg_number(SPARKLINE_HEIGHT)}" preserveAspectRatio="none" role="img" '
+        f'<svg class="sparkline-svg" viewBox="0 0 {SPARKLINE_WIDTH:g} '
+        f'{SPARKLINE_HEIGHT:g}" preserveAspectRatio="none" role="img" '
         f'aria-label="{html.escape(aria_en, quote=True)}" focusable="false">'
         f"{threshold_line}"
         f'<polyline class="sparkline-line" points="{points}" fill="none" '
@@ -418,12 +383,7 @@ def _horizon_summary(report: dict[str, Any]) -> dict[str, Any] | None:
     return summary if isinstance(summary, dict) else None
 
 
-def _horizon_summary_cell(
-    report: dict[str, Any], horizon: str, summary: dict[str, Any] | None = None
-) -> str:
-    summary = _horizon_summary(report) if summary is None else summary
-    if summary is None:
-        return ""
+def _horizon_summary_cell(summary: dict[str, Any], horizon: str) -> str:
     entry = summary.get(horizon)
     if not isinstance(entry, dict):
         return _t("Not evaluated")
@@ -446,7 +406,7 @@ def _facts_strip(report: dict[str, Any], *, status_html: str) -> str:
     rows = [
         (_t("Report date"),
          f'<time datetime="{html.escape(as_of, quote=True)}">{html.escape(as_of)}</time>'),
-        (_t("Cadence"), _cadence_html(report)),
+        (_t("Cadence"), _t(cadence_label(report))),
         (_t("Generated"),
          f'<span class="num">{html.escape(generated)}</span>' if generated else _not_recorded()),
         (_t("Valid until"),
@@ -462,10 +422,7 @@ def _facts_strip(report: dict[str, Any], *, status_html: str) -> str:
 def _theme_cell(report: dict[str, Any]) -> str:
     summary = report.get("summary")
     theme_ids = summary.get("top_theme_ids", []) if isinstance(summary, dict) else []
-    text = format_theme_ids(theme_ids)
-    if text == "None":
-        return _t("None")
-    return html.escape(text)
+    return _t(format_theme_ids(theme_ids))
 
 
 def horizon_pick_score(pick: dict[str, Any], horizon: str) -> float:
@@ -474,39 +431,34 @@ def horizon_pick_score(pick: dict[str, Any], horizon: str) -> float:
 
 
 def as_sortable_float(value: Any) -> float:
-    if isinstance(value, bool):
-        return 0.0
-    if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(str(value))
-    except (TypeError, ValueError):
-        return 0.0
+    return as_float(value)
 
 
-def ranked_horizon_picks(final_picks: list[dict[str, Any]], horizon: str) -> list[dict[str, Any]]:
-    primary_picks = [pick for pick in final_picks if pick.get("primary_horizon") == horizon]
-    if horizon == "long" and not primary_picks:
-        picks = [
-            pick
-            for pick in final_picks
-            if pick.get("horizon_actions", {}).get(horizon) in {"recommend", "watch"}
-        ]
-    else:
-        picks = primary_picks
+def _secondary_picks(picks: list[dict[str, Any]], horizon: str) -> list[dict[str, Any]]:
+    return [
+        pick for pick in picks
+        if pick.get("horizon_actions", {}).get(horizon) in {"recommend", "watch"}
+    ]
+
+
+def _rank_picks(picks: list[dict[str, Any]], horizon: str) -> list[dict[str, Any]]:
     return sorted(picks, key=lambda pick: (-horizon_pick_score(pick, horizon), str(pick.get("symbol", ""))))
 
 
+def ranked_horizon_picks(final_picks: list[dict[str, Any]], horizon: str) -> list[dict[str, Any]]:
+    picks = [pick for pick in final_picks if pick.get("primary_horizon") == horizon]
+    if horizon == "long" and not picks:
+        picks = _secondary_picks(final_picks, horizon)
+    return _rank_picks(picks, horizon)
+
+
 def horizon_display_meta(pick: dict[str, Any], horizon: str) -> tuple[str, str, float]:
-    labels = {"short": "Short", "medium": "Medium", "long": "Long"}
-    windows = {"short": "1-10 trading days", "medium": "2-12 weeks", "long": "1-3 years"}
+    label, window = _HORIZON_LABELS.get(horizon, ("", ""))
     if pick.get("primary_horizon") == horizon:
-        label = str(pick.get("primary_horizon_label") or labels.get(horizon, ""))
-        window = str(pick.get("primary_horizon_window") or windows.get(horizon, ""))
-        score = as_sortable_float(pick.get("combined_score"))
-        return label, window, score
-    score = horizon_pick_score(pick, horizon)
-    return labels.get(horizon, ""), windows.get(horizon, ""), score
+        label = str(pick.get("primary_horizon_label") or label)
+        window = str(pick.get("primary_horizon_window") or window)
+        return label, window, as_sortable_float(pick.get("combined_score"))
+    return label, window, horizon_pick_score(pick, horizon)
 
 
 def render_final_card(pick: dict[str, Any], *, rank: int, horizon: str) -> str:
@@ -532,26 +484,15 @@ def displayed_horizon_symbols(report: dict[str, Any], horizon: str) -> list[str]
     if not isinstance(decisions, dict):
         return []
     final_picks = [pick for pick in decisions.get("recommendations", []) if isinstance(pick, dict)]
-    return [
-        str(pick.get("symbol", "")).strip()
-        for pick in ranked_horizon_picks(final_picks, horizon)
-        if str(pick.get("symbol", "")).strip()
-    ]
+    return _pick_symbols(ranked_horizon_picks(final_picks, horizon))
 
 
-def _all_thresholds_checked(report: dict[str, Any]) -> bool:
-    return ranking_evidence_complete(report)
+def _pick_symbols(picks: list[dict[str, Any]]) -> list[str]:
+    return [symbol for pick in picks if (symbol := str(pick.get("symbol", "")).strip())]
 
 
-def _join_en_items(items: list[str], *, limit: int = 5, empty: str = "None") -> str:
-    cleaned = []
-    seen = set()
-    for item in items:
-        text = str(item or "").strip()
-        if not text or text in seen:
-            continue
-        cleaned.append(text)
-        seen.add(text)
+def _join_en_items(items: list[str], *, limit: int = 5, empty: str) -> str:
+    cleaned = dedupe([str(item or "").strip() for item in items])
     if not cleaned:
         return empty
     visible = cleaned[:limit]
@@ -561,9 +502,8 @@ def _join_en_items(items: list[str], *, limit: int = 5, empty: str = "None") -> 
 
 def format_horizon_conclusion_en(report: dict[str, Any]) -> str:
     parts = []
-    for horizon, _label, _window in HORIZON_COLUMNS:
+    for horizon, label, _window in HORIZON_COLUMNS:
         symbols = displayed_horizon_symbols(report, horizon)
-        label = _HORIZON_LABELS[horizon][0]
         value = _join_en_items(symbols, empty="no stable conclusion")
         parts.append(f"{label}: {value}")
     return "; ".join(parts)
@@ -604,7 +544,7 @@ def format_report_takeaway_en(report: dict[str, Any]) -> str:
         return "Overall, only a short-term opportunity appears; persistence still needs confirmation from later data."
     if not index_inputs_verified(report):
         return "Overall, inputs are incomplete this period, so this empty result does not show that the scores were too low; see input status below."
-    if not _all_thresholds_checked(report):
+    if not ranking_evidence_complete(report):
         return "Overall, ranking evidence is missing for one or more time frames, so whether any score was high enough remains unknown."
     return "Overall, the system has not formed a stable conclusion this period; wait for clearer theme and price confirmation."
 
@@ -634,17 +574,10 @@ def _horizon_themes_html(report: dict[str, Any]) -> str:
 
 
 def _confidence_meter(horizon: str, summary: dict[str, Any] | None) -> str:
-    entry = summary.get(horizon) if isinstance(summary, dict) else None
-    if not isinstance(entry, dict):
+    score_value = _confidence_value(summary, horizon, "max_score")
+    threshold_value = _confidence_value(summary, horizon, "threshold")
+    if score_value is None and threshold_value is None:
         return ""
-    score = entry.get("max_score")
-    threshold = entry.get("threshold")
-    has_score = isinstance(score, (int, float)) and not isinstance(score, bool)
-    has_threshold = isinstance(threshold, (int, float)) and not isinstance(threshold, bool)
-    if not has_score and not has_threshold:
-        return ""
-    score_value = max(0.0, min(1.0, float(score))) if has_score else None
-    threshold_value = max(0.0, min(1.0, float(threshold))) if has_threshold else None
     value_pct = f"{score_value * 100:g}%" if score_value is not None else "0%"
     threshold_pct = f"{threshold_value * 100:g}%" if threshold_value is not None else "100%"
     score_text = f"{score_value:.2f}" if score_value is not None else ""
@@ -667,6 +600,22 @@ def _confidence_meter(horizon: str, summary: dict[str, Any] | None) -> str:
     )
 
 
+def _empty_horizon(report: dict[str, Any], horizon: str) -> str:
+    # Fresh inputs alone do not prove a ranking was evaluated for this horizon.
+    if index_inputs_verified(report) and index_threshold_unmet(report, horizon):
+        return (
+            '<div class="hz-empty">'
+            f'<strong>{_t("Verified: stay in cash")}</strong>'
+            f'<span class="hz-empty-note">'
+            f'{_t("No candidate reached the minimum score; staying in cash is not a trade instruction.")}'
+            "</span></div>"
+        )
+    return (
+        f'<p class="empty-col">{_t("No recommendation this period")}'
+        f'<span class="reason">{_t("See input status below for the reason.")}</span></p>'
+    )
+
+
 def render_final_decisions_html(
     report: dict[str, Any], *, reports: list[dict[str, Any]] | None = None
 ) -> str:
@@ -676,35 +625,17 @@ def render_final_decisions_html(
     summary = _horizon_summary(report)
     final_picks = [pick for pick in decisions.get("recommendations", []) if isinstance(pick, dict)]
     columns = []
-    for horizon, _label, _window in HORIZON_COLUMNS:
-        en_label, en_window = _HORIZON_LABELS[horizon]
+    for horizon, en_label, en_window in _HTML_HORIZONS:
         horizon_picks = ranked_horizon_picks(final_picks, horizon)
-        cards = [
+        body = "".join(
             render_final_card(pick, rank=index, horizon=horizon)
             for index, pick in enumerate(horizon_picks, start=1)
-        ]
-        body = "".join(cards)
+        )
         if not body:
-            # Verified wording is itself a claim: it needs the same complete-input
-            # predicate as the verified-empty notice, plus this horizon's evidence.
-            if index_inputs_verified(report) and index_threshold_unmet(report, horizon):
-                body = (
-                    '<div class="hz-empty">'
-                    f'<strong>{_t("Verified: stay in cash")}</strong>'
-                    f'<span class="hz-empty-note">'
-                    f'{_t("No candidate reached the minimum score; staying in cash is not a trade instruction.")}'
-                    "</span></div>"
-                )
-            else:
-                # Fresh inputs alone do not prove a candidate ranking was evaluated,
-                # so an unverified or incomplete result stays conservative.
-                body = (
-                    f'<p class="empty-col">{_t("No recommendation this period")}'
-                    f'<span class="reason">{_t("See input status below for the reason.")}</span></p>'
-                )
-        symbols = displayed_horizon_symbols(report, horizon)
+            body = _empty_horizon(report, horizon)
+        symbols = _pick_symbols(horizon_picks)
         if symbols:
-            conclusion = "".join(_sym(symbol) for symbol in symbols)
+            conclusion = render_symbol_tags(symbols)
         elif index_threshold_unmet(report, horizon):
             conclusion = _t("No qualifying names")
         else:
@@ -713,7 +644,7 @@ def render_final_decisions_html(
         if summary is not None:
             scoreline = (
                 f'<div class="scoreline">{_t("Top score: ")}'
-                f"{_horizon_summary_cell(report, horizon, summary)}</div>"
+                f"{_horizon_summary_cell(summary, horizon)}</div>"
             )
         columns.append(
             f"""
@@ -827,14 +758,11 @@ def _page_chrome(
 ) -> str:
     latest_attr = ' aria-current="page"' if current == "latest" else ""
     archive_attr = ' aria-current="page"' if current == "archive" else ""
-    rss_attr = ' aria-current="page"' if current == "rss" else ""
     links = [
         f'<li><a href="index.html"{latest_attr}>{_t("Latest")}</a></li>',
         f'<li><a href="archive.html"{archive_attr}>{_t("Archive")}</a></li>',
-        (
-            f'<li><a href="{html.escape(METHOD_DOC_URL, quote=True)}">Method</a></li>'
-        ),
-        f'<li><a href="feed.xml"{rss_attr}>RSS</a></li>',
+        f'<li><a href="{html.escape(METHOD_DOC_URL, quote=True)}">Method</a></li>',
+        '<li><a href="feed.xml">RSS</a></li>',
     ]
     return f"""<!doctype html>
 <html lang="en" data-theme="auto">
@@ -844,7 +772,7 @@ def _page_chrome(
 <title>{html.escape(title)}</title>
 <link rel="icon" type="image/svg+xml" href="{SITE_ICON_FILENAME}">
 <link rel="alternate" type="application/rss+xml" title="Quant Advisor Research RSS" href="feed.xml">
-<style>{SITE_BASE_CSS}{_PAGE_CSS.get(current, REPORT_PAGE_CSS)}{SITE_MEDIA_CSS}</style>
+<style>{SITE_BASE_CSS}{_PAGE_CSS[current]}{SITE_MEDIA_CSS}</style>
 </head>
 <body>
 <a class="skip-link" href="#content">{_t("Skip to content")}</a>
@@ -1014,15 +942,14 @@ def render_report_html(
     published_at: str | None = None,
     now: dt.datetime | None = None,
 ) -> str:
-    cadence = str(report.get("cadence", ""))
-    cadence_en = CADENCE_LABELS_EN.get(cadence, cadence.title())
+    cadence_en = cadence_label(report)
     as_of = str(report.get("as_of", ""))
     title = f"Advisory Research {cadence_en} Review - {as_of}"
     crumbs = (
         '<nav class="crumbs" aria-label="Breadcrumb">'
         f'<a href="index.html">{_t("Home")}</a> / '
         f'<a href="archive.html">{_t("Archive")}</a> / '
-        f'<span aria-current="page">{html.escape(as_of)} {_cadence_html(report)}</span></nav>'
+        f'<span aria-current="page">{html.escape(as_of)} {_t(cadence_en)}</span></nav>'
     )
     status, banner = _report_age(report, reports, now)
     toc = _report_toc(report)
@@ -1031,9 +958,7 @@ def render_report_html(
     )
     if has_research_sections(report):
         return _page_chrome(
-            title=title,
-            current="",
-            crumbs=crumbs,
+            title=title, current="", crumbs=crumbs,
             issue=_issue_block(report, reports=reports),
             body=banner + _research_issue_body(report, published_at=published_at),
         )
@@ -1072,10 +997,7 @@ def render_report_html(
         {_method_disclaimer_section()}
       </article></div>"""
     return _page_chrome(
-        title=title,
-        current="",
-        body=body,
-        crumbs=crumbs,
+        title=title, current="", body=body, crumbs=crumbs,
         provenance=_provenance_strip(report),
         issue=_issue_block(report, reports=reports),
     )
@@ -1091,11 +1013,10 @@ def _verdicts(report: dict[str, Any], *, gaps_anchor: str = "data") -> str:
     """Published conclusions by time frame, next to the lead of a research issue."""
     summary = _horizon_summary(report)
     rows = []
-    for horizon, _label, _window in HORIZON_COLUMNS:
-        label, window = _HORIZON_LABELS[horizon]
+    for horizon, label, window in _HTML_HORIZONS:
         symbols = displayed_horizon_symbols(report, horizon)
         conclusion = "".join(_sym(symbol) for symbol in symbols) or _t("None this issue")
-        score = _horizon_summary_cell(report, horizon, summary) if summary is not None else ""
+        score = _horizon_summary_cell(summary, horizon) if summary is not None else ""
         score_html = f"<small>Top score {score}</small>" if score else ""
         rows.append(f"<div><dt>{_t(label)}<small>{_t(window)}</small></dt><dd>{conclusion}{score_html}</dd></div>")
     gaps, total = input_gap_counts(report)
@@ -1140,19 +1061,8 @@ def horizon_summary_symbols(report: dict[str, Any], horizon: str) -> list[str]:
         return primary_symbols
 
     final_picks = [pick for pick in decisions.get("recommendations", []) if isinstance(pick, dict)]
-    secondary_picks = [
-        pick
-        for pick in final_picks
-        if pick.get("horizon_actions", {}).get(horizon) in {"recommend", "watch"}
-    ]
-    return [
-        str(pick.get("symbol", ""))
-        for pick in sorted(
-            secondary_picks,
-            key=lambda item: (-horizon_pick_score(item, horizon), str(item.get("symbol", ""))),
-        )
-        if str(pick.get("symbol", ""))
-    ]
+    ranked = _rank_picks(_secondary_picks(final_picks, horizon), horizon)
+    return [symbol for pick in ranked if (symbol := str(pick.get("symbol", "")))]
 
 
 def format_horizon_summary(report: dict[str, Any]) -> list[tuple[str, str, str, list[str]]]:
@@ -1169,14 +1079,14 @@ def render_symbol_tags(symbols: list[str], *, empty_label: str = "None") -> str:
 
 
 def render_horizon_snapshot(report: dict[str, Any], *, linked: bool = False) -> str:
-    if not any(symbols for *_, symbols in format_horizon_summary(report)):
+    summary = format_horizon_summary(report)
+    if not any(symbols for *_, symbols in summary):
         return _not_recorded("None in any time frame")
     href = html.escape(report_filename(report), quote=True)
     cells = []
-    for horizon, _label, _window, symbols in format_horizon_summary(report):
-        en_label = _HORIZON_LABELS[horizon][0]
+    for _horizon, en_label, _window, symbols in summary:
         if symbols:
-            body = "".join(_sym(symbol) for symbol in symbols)
+            body = render_symbol_tags(symbols)
             if linked:
                 body = f'<a class="rowlink" href="{href}">{body}</a>'
         else:
@@ -1204,11 +1114,10 @@ def render_index_horizons(report: dict[str, Any]) -> str:
     if summary is not None:
         head += f'<th scope="col" class="num">{_t("Top score / minimum score")}</th>'
     rows = []
-    for horizon, _label, _window in HORIZON_COLUMNS:
-        en_label, en_window = _HORIZON_LABELS[horizon]
+    for horizon, en_label, en_window in _HTML_HORIZONS:
         symbols = displayed_horizon_symbols(report, horizon)
         if symbols:
-            conclusion = "".join(_sym(symbol) for symbol in symbols)
+            conclusion = render_symbol_tags(symbols)
         else:
             reason = (
                 _t("No candidate reached the minimum score.")
@@ -1227,7 +1136,7 @@ def render_index_horizons(report: dict[str, Any]) -> str:
         if summary is not None:
             cells += (
                 f'<td class="num" data-h="Top score / minimum score">'
-                f"{_horizon_summary_cell(report, horizon, summary)}</td>"
+                f"{_horizon_summary_cell(summary, horizon)}</td>"
             )
         rows.append(f"<tr>{cells}</tr>")
     note = ""
@@ -1246,14 +1155,6 @@ def render_index_horizons(report: dict[str, Any]) -> str:
     )
 
 
-def _empty_recommendation_reason_html(report: dict[str, Any]) -> str:
-    return (
-        '<p class="reason">'
-        + _t(format_empty_recommendation_line(report))
-        + "</p>"
-    )
-
-
 def render_index_empty_conclusion(report: dict[str, Any]) -> str:
     # Emptiness is a property of the canonical final list, not of which horizon
     # cards happen to be displayable.  A report with picks but no optional
@@ -1262,32 +1163,28 @@ def render_index_empty_conclusion(report: dict[str, Any]) -> str:
         return ""
     # An absent final_decisions field is not an empty recommendation result;
     # keep the legacy notice without inventing a scored-candidate explanation.
-    reason = _empty_recommendation_reason_html(report) if final_decisions_recorded(report) else ""
-    if _all_thresholds_checked(report):
+    reason = ""
+    if final_decisions_recorded(report):
+        reason = f'<p class="reason">{_t(format_empty_recommendation_line(report))}</p>'
+    title = "No time frame produced a qualifying recommendation this period."
+    level = "n-warn"
+    if ranking_evidence_complete(report):
         if all_scores_below_threshold(report):
             caveat = _t("Inputs were verified complete. The empty result is itself the conclusion: no score was high enough; this is not missing data.")
         else:
             # Scores were at or above their gate, so the below-gate caveat
             # would contradict the reason line's "none entered" wording.
             caveat = _t("Inputs were verified complete. The empty result is itself the conclusion: signals did not enter the recommendation list; this is not missing data.")
-        return (
-            '<div class="notice n-info" role="note" style="margin:0 20px 16px">'
-            f'<p><strong>{_t("No time frame produced a qualifying recommendation this period.")}</strong></p>'
-            f'<p>{caveat}</p>'
-            f"{reason}</div>"
-        )
-    if index_inputs_verified(report):
-        return (
-            '<div class="notice n-warn" role="note" style="margin:0 20px 16px">'
-            f'<p><strong>{_t("No time frame produced a qualifying recommendation this period.")}</strong></p>'
-            f'<p>{_t("Inputs were verified complete. Ranking evidence is missing for one or more time frames, so whether any score was high enough remains unknown. See the full report.")}</p>'
-            f"{reason}</div>"
-        )
+        level = "n-info"
+    elif index_inputs_verified(report):
+        caveat = _t("Inputs were verified complete. Ranking evidence is missing for one or more time frames, so whether any score was high enough remains unknown. See the full report.")
+    else:
+        title = "No time frame produced a qualifying recommendation, and inputs are incomplete."
+        caveat = _t("Some inputs are missing, stale or unavailable, so this empty result does not show that the scores were too low. See input status in the full report.")
     return (
-        '<div class="notice n-warn" role="note" style="margin:0 20px 16px">'
-        f'<p><strong>{_t("No time frame produced a qualifying recommendation, and inputs are incomplete.")}</strong></p>'
-        f'<p>{_t("Some inputs are missing, stale or unavailable, so this empty result does not show that the scores were too low. See input status in the full report.")}</p>'
-        f"{reason}</div>"
+        f'<div class="notice {level}" role="note" style="margin:0 20px 16px">'
+        f'<p><strong>{_t(title)}</strong></p>'
+        f'<p>{caveat}</p>{reason}</div>'
     )
 
 
@@ -1309,7 +1206,7 @@ def _recent_table(reports: list[dict[str, Any]]) -> str:
             f'<tr class="recent-report"><td data-h="Date">'
             f'<a class="rowlink" href="{html.escape(filename, quote=True)}">'
             f'<time datetime="{html.escape(as_of, quote=True)}">{html.escape(as_of)}</time></a></td>'
-            f'<td data-h="Cadence">{_cadence_html(report)}</td>'
+            f'<td data-h="Cadence">{_t(cadence_label(report))}</td>'
             f'<td class="num" data-h="Public picks">{_t(count_en)}</td></tr>'
         )
     return (
@@ -1351,7 +1248,7 @@ def render_index_html(reports: list[dict[str, Any]], *, now: dt.datetime | None 
         <section class="panel" id="latest" aria-labelledby="latest-h">
           <div class="panel-head"><div>
             <p class="overline">{overline}</p>
-            <h2 id="latest-h">{_cadence_html(latest)} review, <time datetime="{html.escape(as_of, quote=True)}">{html.escape(format_day(as_of))}</time></h2>
+            <h2 id="latest-h">{_t(cadence_label(latest))} review, <time datetime="{html.escape(as_of, quote=True)}">{html.escape(format_day(as_of))}</time></h2>
           </div></div>
           {_facts_strip(latest, status_html=status)}
           {render_index_horizons(latest)}
@@ -1413,7 +1310,7 @@ def render_archive_card(report: dict[str, Any]) -> str:
         f'<tr class="archive-card"><td data-h="Date">'
         f'<a class="mono" href="{html.escape(filename, quote=True)}">'
         f'<time datetime="{html.escape(as_of, quote=True)}">{html.escape(format_day(as_of))}</time></a></td>'
-        f'<td data-h="Cadence">{_cadence_html(report)}</td>'
+        f'<td data-h="Cadence">{_t(cadence_label(report))}</td>'
         f'<td data-h="Main signals">{_theme_cell(report)}</td>'
         f'<td data-h="Recommended symbols">{symbols_html}</td>'
         f'<td data-h="By time frame">{render_horizon_snapshot(report, linked=True)}</td></tr>'

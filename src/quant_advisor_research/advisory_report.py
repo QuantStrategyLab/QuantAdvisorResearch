@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +32,7 @@ from .time_contract import (
     AI_SIGNAL_MAX_AGE_DAYS,
     REPORT_EXPIRY_DAYS,
     ContextFreshness,
+    ReportTimeBounds,
     assess_context_freshness,
     contract_version_for_schema,
     normalize_aware_datetime,
@@ -375,15 +376,12 @@ def event_has_company_entity_acceptance(event: Event) -> bool:
 def dedupe_events_for_scoring(events: list[Event]) -> list[Event]:
     """Keep one row per news URL (or event_id) before score accumulation."""
 
-    seen: set[str] = set()
-    unique: list[Event] = []
+    unique: dict[str, Event] = {}
     for event in events:
         key = event.source_url.strip() or event.event_id
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(event)
-    return unique
+        unique.setdefault(key, event)
+    return list(unique.values())
+
 
 def accepted_entity_events(events: list[Event]) -> list[Event]:
     return [event for event in events if event_has_company_entity_acceptance(event)]
@@ -678,16 +676,9 @@ def bias_confidence(value: Any) -> float | None:
 def aggregate_theme_bias(values: list[str]) -> str | None:
     if not values:
         return None
-    if "avoid" in values:
-        return "avoid"
-    if "negative" in values:
-        return "negative"
-    if "positive" in values:
-        return "positive"
-    if "watch" in values:
-        return "watch"
-    if "neutral" in values:
-        return "neutral"
+    for bias in ("avoid", "negative", "positive", "watch", "neutral"):
+        if bias in values:
+            return bias
     return None
 
 
@@ -709,12 +700,11 @@ def resolve_ai_bias(symbol: str, ai_signal: dict[str, Any] | None) -> tuple[str 
         theme_ids = [theme_ids]
     if not isinstance(theme_ids, list):
         return None, [], None
-    matched_values = [theme_bias[theme_id] for theme_id in theme_ids if theme_id in theme_bias]
-    matched_biases = [bias_value(value) for value in matched_values]
-    matched_confidences = [bias_confidence(value) for value in matched_values]
-    confidence_values = [value for value in matched_confidences if value is not None]
-    confidence = max(confidence_values) if confidence_values else None
     matched_theme_ids = [theme_id for theme_id in theme_ids if theme_id in theme_bias]
+    matched_values = [theme_bias[theme_id] for theme_id in matched_theme_ids]
+    matched_biases = [bias_value(value) for value in matched_values]
+    confidences = (bias_confidence(value) for value in matched_values)
+    confidence = max((value for value in confidences if value is not None), default=None)
     return aggregate_theme_bias(matched_biases), matched_theme_ids, confidence
 
 
@@ -795,6 +785,15 @@ def recommendation_tier(rating: str, score: float, confidence: str) -> tuple[str
     return "monitor", "Background tracking"
 
 
+def _theme_symbols(theme: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    for item in theme.get("top_symbols", []):
+        if not isinstance(item, dict) or not item.get("symbol"):
+            continue
+        symbol = str(item["symbol"]).upper()
+        if symbol not in EXCLUDED_THEME_PICK_SYMBOLS:
+            yield symbol, item
+
+
 def build_theme_first_candidates(
     theme_momentum: dict[str, Any] | None,
     recommendations: list[dict[str, Any]],
@@ -816,45 +815,38 @@ def build_theme_first_candidates(
         theme_sector = str(theme.get("sector", ""))
         theme_score = round(as_float(theme.get("momentum_score")), 6)
         theme_breadth = round(as_float(theme.get("breadth_3m")), 6)
-        for item in theme.get("top_symbols", []):
-            if not isinstance(item, dict) or not item.get("symbol"):
-                continue
-            symbol = str(item["symbol"]).upper()
-            if symbol in EXCLUDED_THEME_PICK_SYMBOLS:
-                continue
+        primary = {
+            "best_theme_rank": theme_rank,
+            "primary_theme_id": theme_id,
+            "primary_theme_name": theme_name,
+            "primary_theme_sector": theme_sector,
+            "primary_theme_score": theme_score,
+            "primary_theme_breadth_3m": theme_breadth,
+        }
+        for symbol, item in _theme_symbols(theme):
             symbol_score = round(as_float(item.get("momentum_score")), 6)
-            candidate = by_symbol.setdefault(
-                symbol,
-                {
+            momentum = {
+                "symbol_momentum_score": symbol_score,
+                "return_3m": item.get("return_3m"),
+                "return_6_1m": item.get("return_6_1m"),
+                "return_12_1m": item.get("return_12_1m"),
+            }
+            candidate = by_symbol.get(symbol)
+            if candidate is None:
+                candidate = by_symbol[symbol] = {
                     "symbol": symbol,
                     "name": rec_by_symbol.get(symbol, {}).get("name", symbol),
                     "candidate_type": "theme_first",
-                    "symbol_momentum_score": symbol_score,
-                    "return_3m": item.get("return_3m"),
-                    "return_6_1m": item.get("return_6_1m"),
-                    "return_12_1m": item.get("return_12_1m"),
-                    "best_theme_rank": theme_rank,
-                    "primary_theme_id": theme_id,
-                    "primary_theme_name": theme_name,
-                    "primary_theme_sector": theme_sector,
-                    "primary_theme_score": theme_score,
-                    "primary_theme_breadth_3m": theme_breadth,
+                    **momentum,
+                    **primary,
                     "theme_ids": [],
                     "themes": [],
-                },
-            )
-            if symbol_score > as_float(candidate.get("symbol_momentum_score")):
-                candidate["symbol_momentum_score"] = symbol_score
-                candidate["return_3m"] = item.get("return_3m")
-                candidate["return_6_1m"] = item.get("return_6_1m")
-                candidate["return_12_1m"] = item.get("return_12_1m")
-            if theme_rank < int(candidate.get("best_theme_rank", 999)):
-                candidate["best_theme_rank"] = theme_rank
-                candidate["primary_theme_id"] = theme_id
-                candidate["primary_theme_name"] = theme_name
-                candidate["primary_theme_sector"] = theme_sector
-                candidate["primary_theme_score"] = theme_score
-                candidate["primary_theme_breadth_3m"] = theme_breadth
+                }
+            # The strongest momentum and best theme rank may come from different rows.
+            if symbol_score > candidate["symbol_momentum_score"]:
+                candidate.update(momentum)
+            if theme_rank < candidate["best_theme_rank"]:
+                candidate.update(primary)
             if theme_id and theme_id not in candidate["theme_ids"]:
                 candidate["theme_ids"].append(theme_id)
                 candidate["themes"].append(
@@ -884,16 +876,9 @@ def build_theme_first_candidates(
         advisor_status = "Theme candidate"
         source_confidence = str(rec.get("source_confidence", "no_event")) if rec else "no_event"
         source_confirmation = event_evidence_label(source_confidence)
-        if rec:
-            if rec.get("recommendation_tier") != "monitor":
-                advisor_status = rec.get("recommendation_tier_label") or rec.get("rating_label") or advisor_status
-        theme_ids = candidate.get("theme_ids", [])
-        theme_name_by_id = {
-            str(theme.get("theme_id", "")): str(theme.get("theme_name", ""))
-            for theme in candidate.get("themes", [])
-            if isinstance(theme, dict)
-        }
-        theme_labels = [theme_label(theme_id, theme_name_by_id.get(str(theme_id), "")) for theme_id in theme_ids]
+        if rec and rec.get("recommendation_tier") != "monitor":
+            advisor_status = rec.get("recommendation_tier_label") or rec.get("rating_label") or advisor_status
+        theme_labels = [theme_label(t["theme_id"], t["theme_name"]) for t in candidate["themes"]]
         primary_theme_label = theme_label(candidate.get("primary_theme_id"), candidate.get("primary_theme_name"))
         reasons = [
             "Theme and stock momentum rank high enough for this period's theme-first candidate pool.",
@@ -1100,13 +1085,7 @@ def build_recommendation(
 
 
 def dedupe(values: list[str]) -> list[str]:
-    seen: set[str] = set()
-    result: list[str] = []
-    for value in values:
-        if value and value not in seen:
-            seen.add(value)
-            result.append(value)
-    return result
+    return list(dict.fromkeys(value for value in values if value))
 
 
 def source_mode_for_paths(*paths: str | Path | None) -> tuple[str, list[str]]:
@@ -1126,7 +1105,6 @@ def normalize_source_score(rec: dict[str, Any] | None) -> float:
         "mixed": 0.55,
         "low": 0.25,
         "unknown": 0.1,
-        "no_event": 0.0,
     }
     if str(rec.get("source_confidence", "")) == "no_event":
         return 0.0
@@ -1149,12 +1127,7 @@ def theme_symbol_context(theme_momentum: dict[str, Any] | None) -> dict[str, dic
         rank_score = clamp((total_themes - min(rank, total_themes) + 1) / total_themes, 0, 1)
         theme_score = clamp(as_float(theme.get("momentum_score")) / 2, 0, 1)
         ai_signal_score = round(rank_score * 0.65 + theme_score * 0.35, 3)
-        for item in theme.get("top_symbols", []):
-            if not isinstance(item, dict) or not item.get("symbol"):
-                continue
-            symbol = str(item["symbol"]).upper()
-            if symbol in EXCLUDED_THEME_PICK_SYMBOLS:
-                continue
+        for symbol, item in _theme_symbols(theme):
             symbol_momentum_score = round(as_float(item.get("momentum_score")), 6)
             momentum_score = round(clamp(symbol_momentum_score / 1.5, 0, 1), 3)
             return_3m = item.get("return_3m")
@@ -1254,63 +1227,35 @@ def build_horizon_scores(
     long_context_score = as_float(components["long_context"])
     market_score = components["market_confirmation"]
 
-    short_base = round(
-        source_score * 0.25
-        + momentum_score * 0.30
-        + (as_float(market_score) if market_score is not None else 0.0) * 0.45,
-        3,
-    )
     if market_score is None:
         short_base = round(source_score, 3)
+    else:
+        short_base = round(source_score * 0.25 + momentum_score * 0.30 + as_float(market_score) * 0.45, 3)
     medium_base = round(source_score * 0.15 + momentum_score * 0.40 + medium_context_score * 0.45, 3)
     long_base = round(long_context_score * 0.60 + medium_context_score * 0.20 + source_score * 0.20, 3)
-    long_score = blend_optional_market(long_base, market_score, market_weight=0.10)
-
     scores = {
-        "short": {
-            "score": short_base,
-            "drivers": [
-                driver
-                for driver, score in (
-                    ("source_events", source_score),
-                    ("theme_momentum_snapshot", momentum_score),
-                )
-                if score >= 0.35
-            ],
-        },
-        "medium": {
-            "score": blend_optional_market(medium_base, market_score, market_weight=0.15),
-            "drivers": [
-                driver
-                for driver, score in (
-                    ("theme_momentum_snapshot", max(momentum_score, medium_context_score)),
-                    ("source_events", source_score),
-                )
-                if score >= 0.35
-            ],
-        },
-        "long": {
-            "score": long_score,
-            "drivers": [
-                driver
-                for driver, score in (
-                    ("latest_signal", long_context_score),
-                    ("theme_context", medium_context_score),
-                    ("source_events", source_score),
-                )
-                if score >= 0.35
-            ],
-        },
+        "short": short_base,
+        "medium": blend_optional_market(medium_base, market_score, market_weight=0.15),
+        "long": blend_optional_market(long_base, market_score, market_weight=0.10),
     }
-    if market_score is not None and market_score >= 0.35:
-        scores["short"]["drivers"].append("market_confirmation")
-        scores["medium"]["drivers"].append("market_confirmation")
-    for item in scores.values():
-        item["components"] = {
-            key: round(value, 3) if isinstance(value, float) else value for key, value in components.items()
+    source = ("source_events", source_score)
+    drivers = {
+        "short": [source, ("theme_momentum_snapshot", momentum_score)],
+        "medium": [("theme_momentum_snapshot", max(momentum_score, medium_context_score)), source],
+        "long": [("latest_signal", long_context_score), ("theme_context", medium_context_score), source],
+    }
+    if market_score is not None:
+        for horizon in ("short", "medium"):
+            drivers[horizon].append(("market_confirmation", market_score))
+    rounded = {key: round(value, 3) if isinstance(value, float) else value for key, value in components.items()}
+    return {
+        horizon: {
+            "score": score,
+            "drivers": [name for name, strength in drivers[horizon] if strength >= 0.35],
+            "components": rounded.copy(),
         }
-        item["drivers"] = dedupe(item["drivers"])
-    return scores
+        for horizon, score in scores.items()
+    }
 
 
 def selection_trace_for(
@@ -1327,15 +1272,9 @@ def selection_trace_for(
         trace.append("candidate_source=theme_momentum_snapshot")
     if not trace:
         trace.append("candidate_source=unknown")
-    trace.extend(
-        [
-            f"short_score={display_number(horizon_scores['short']['score'])}",
-            f"medium_score={display_number(horizon_scores['medium']['score'])}",
-            f"long_score={display_number(horizon_scores['long']['score'])}",
-            f"final_action={action}",
-            f"symbol={symbol}",
-        ]
-    )
+    for horizon in ("short", "medium", "long"):
+        trace.append(f"{horizon}_score={display_number(horizon_scores[horizon]['score'])}")
+    trace.extend([f"final_action={action}", f"symbol={symbol}"])
     return trace
 
 
@@ -1443,15 +1382,25 @@ def supporting_context_for(
     context = {"short": [], "medium": [], "long": []}
     if source_score >= 0.35 and rec:
         context["short"].append("source_events")
-    if market_score is not None and market_score >= 0.35:
-        context["short"].append("market_confirmation")
     if momentum_score >= 0.35 or medium_context_score >= 0.35:
         context["medium"].append("theme_momentum_snapshot")
     if market_score is not None and market_score >= 0.35:
+        context["short"].append("market_confirmation")
         context["medium"].append("market_confirmation")
     if long_context_score >= 0.35 and rec:
         context["long"].append("latest_signal")
     return context
+
+
+def _horizon_rows(candidates: list[dict[str, Any]], horizon: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "symbol": item["symbol"],
+            "score": item["horizon_scores"][horizon]["score"],
+            "action": item["horizon_actions"][horizon],
+        }
+        for item in candidates
+    ]
 
 
 def build_final_decisions(
@@ -1467,7 +1416,7 @@ def build_final_decisions(
     market_confirmations = market_confirmations or {}
     symbols = sorted(set(rec_by_symbol) | set(theme_context))
     picks: list[dict[str, Any]] = []
-    evaluated_candidates: list[dict[str, Any]] = []
+    evaluated: list[dict[str, Any]] = []
     horizon_summary = {
         horizon: {"max_score": None, "threshold": threshold}
         for horizon, threshold in HORIZON_RECOMMEND_THRESHOLDS.items()
@@ -1478,27 +1427,22 @@ def build_final_decisions(
         theme = theme_context.get(symbol, {})
         market = market_confirmations.get(symbol)
         horizon_scores = build_horizon_scores(rec, theme, market)
+        horizon_actions = horizon_actions_for(horizon_scores)
+        evaluated.append({"symbol": symbol, "horizon_scores": horizon_scores, "horizon_actions": horizon_actions})
         for horizon, summary in horizon_summary.items():
             score = horizon_scores[horizon]["score"]
             if summary["max_score"] is None or score > summary["max_score"]:
                 summary["max_score"] = score
+
+        selected_horizon, action = primary_horizon_from_actions(horizon_scores, horizon_actions)
+        if action == "skip":
+            continue
         score_components = horizon_scores["medium"]["components"]
         source_score = as_float(score_components.get("source"))
         momentum_score = as_float(score_components.get("momentum"))
         medium_context_score = as_float(score_components.get("medium_context"))
         long_context_score = as_float(score_components.get("long_context"))
         market_score = score_components.get("market_confirmation")
-        horizon_actions = horizon_actions_for(horizon_scores)
-        evaluated_candidates.append(
-            {
-                "symbol": symbol,
-                "horizon_scores": horizon_scores,
-                "horizon_actions": horizon_actions,
-            }
-        )
-        selected_horizon, action = primary_horizon_from_actions(horizon_scores, horizon_actions)
-        if action == "skip":
-            continue
         combined_score = round(as_float(horizon_scores[selected_horizon]["score"]), 3)
         name = rec.get("name", symbol) if rec else symbol
         profile = company_profile(symbol, name)
@@ -1521,31 +1465,15 @@ def build_final_decisions(
             reasons.append(f"Long-term AI context: {bias or 'loaded'}.")
         if not reasons:
             reasons.append("On the watchlist, but the multi-source evidence is still thin.")
-        if selected_horizon in {"short", "medium", "long"}:
-            primary_horizon = selected_horizon
-            primary_horizon_label = {"short": "Short term", "medium": "Medium term", "long": "Long term"}[selected_horizon]
-            primary_horizon_window = HORIZON_WINDOWS[selected_horizon]
-        elif rec and rec.get("primary_horizon") != "not_applicable":
-            primary_horizon = rec.get("primary_horizon", "long")
-            primary_horizon_label = rec.get("primary_horizon_label", "Long term")
-            primary_horizon_window = rec.get("primary_horizon_window", HORIZON_WINDOWS["long"])
-        elif momentum_score >= 0.35:
-            primary_horizon = "medium"
-            primary_horizon_label = "Medium term"
-            primary_horizon_window = HORIZON_WINDOWS["medium"]
-        else:
-            primary_horizon = "long"
-            primary_horizon_label = "Long term"
-            primary_horizon_window = HORIZON_WINDOWS["long"]
         picks.append(
             {
                 "symbol": symbol,
                 "name": name,
                 "action": action,
                 "action_label": final_action_label(action),
-                "primary_horizon": primary_horizon,
-                "primary_horizon_label": primary_horizon_label,
-                "primary_horizon_window": primary_horizon_window,
+                "primary_horizon": selected_horizon,
+                "primary_horizon_label": f"{selected_horizon.title()} term",
+                "primary_horizon_window": HORIZON_WINDOWS[selected_horizon],
                 "combined_score": combined_score,
                 "source_score": round(source_score, 3),
                 "momentum_score": round(momentum_score, 3),
@@ -1579,61 +1507,26 @@ def build_final_decisions(
     )
     recommendation_candidates = [item for item in picks if item["action"] == "recommend"]
     recommendations_out = recommendation_candidates[:max_recommendations]
-    recommendation_symbols = {item["symbol"] for item in recommendations_out}
-    overflow_recommendations = [
-        item for item in recommendation_candidates if item["symbol"] not in recommendation_symbols
-    ]
-    watchlist_out = [
-        item
-        for item in picks
-        if item["action"] == "watch"
-    ][:max_watchlist]
+    watchlist_out = [item for item in picks if item["action"] == "watch"][:max_watchlist]
     horizon_buckets = {
-        horizon: [item["symbol"] for item in recommendations_out if item.get("primary_horizon") == horizon]
-        for horizon in ("short", "medium", "long")
+        horizon: [item["symbol"] for item in recommendations_out if item["primary_horizon"] == horizon]
+        for horizon in horizon_summary
     }
-    ranked_by_horizon = {
-        horizon: sorted(
-            picks,
-            key=lambda candidate: (
-                -as_float(candidate.get("horizon_scores", {}).get(horizon, {}).get("score")),
-                str(candidate.get("symbol", "")),
-            ),
-        )
-        for horizon in ("short", "medium", "long")
-    }
-    ranked_evaluated_by_horizon = {
-        horizon: sorted(
-            evaluated_candidates,
-            key=lambda candidate: (
-                -as_float(candidate.get("horizon_scores", {}).get(horizon, {}).get("score")),
-                str(candidate.get("symbol", "")),
-            ),
-        )
-        for horizon in ("short", "medium", "long")
-    }
-    horizon_rankings = {
-        horizon: [
-            {
-                "symbol": item["symbol"],
-                "score": item["horizon_scores"][horizon]["score"],
-                "action": item["horizon_actions"][horizon],
-            }
-            for item in ranked_evaluated_by_horizon[horizon][:max_recommendations]
-        ]
-        for horizon in ("short", "medium", "long")
-    }
-    horizon_action_buckets = {
-        horizon: {
-            action: [
-                item["symbol"]
-                for item in ranked_by_horizon[horizon]
-                if item["horizon_actions"].get(horizon) == action
-            ][:max_recommendations]
+
+    def rank_key(row: dict[str, Any]) -> tuple[float, str]:
+        return -as_float(row["score"]), row["symbol"]
+
+    # Rankings include skips. Action buckets start with the ordered picks and have independent limits.
+    rankings = {}
+    horizon_action_buckets = {}
+    for horizon in horizon_summary:
+        rankings[horizon] = sorted(_horizon_rows(evaluated, horizon), key=rank_key)[:max_recommendations]
+        rows = sorted(_horizon_rows(picks, horizon), key=rank_key)
+        horizon_action_buckets[horizon] = {
+            action: [row["symbol"] for row in rows if row["action"] == action][:max_recommendations]
             for action in ("recommend", "watch")
         }
-        for horizon in ("short", "medium", "long")
-    }
+
     return {
         "method": "Final recommendation blend for model scoring.",
         # Pre-truncation set scored by the final gate: base candidates plus
@@ -1641,9 +1534,9 @@ def build_final_decisions(
         "candidate_count": len(symbols),
         "recommendations": recommendations_out,
         "watchlist": watchlist_out,
-        "overflow_recommendations": overflow_recommendations,
+        "overflow_recommendations": recommendation_candidates[max_recommendations:],
         "horizon_buckets": horizon_buckets,
-        "horizon_rankings": horizon_rankings,
+        "horizon_rankings": rankings,
         "horizon_action_buckets": horizon_action_buckets,
         "horizon_summary": horizon_summary,
         "position_policy": "No target shares, position size, portfolio weight, or account-specific allocation is provided.",
@@ -1670,9 +1563,8 @@ def long_context_symbols_from_decisions(final_decisions: dict[str, Any]) -> list
             symbol_text = str(item.get("symbol", "")).upper()
             action = str(item.get("horizon_actions", {}).get("long", ""))
             has_long_context = action in {"recommend", "watch"} or as_float(item.get("long_context_score")) >= 0.35
-            if symbol_text and has_long_context:
-                if symbol_text not in symbols:
-                    symbols.append(symbol_text)
+            if symbol_text and has_long_context and symbol_text not in symbols:
+                symbols.append(symbol_text)
     return symbols
 
 
@@ -1754,6 +1646,12 @@ def _build_sector_momentum_outputs(
         if isinstance(vol_20d, (int, float)) and not isinstance(vol_20d, bool)
         else ""
     )
+    thresholds = {"short": 0.72, "medium": 0.50, "long": 0.72}
+    horizon_fields = {
+        "primary_horizon": "medium",
+        "primary_horizon_label": "Medium term",
+        "primary_horizon_window": HORIZON_WINDOWS["medium"],
+    }
     ranked = [item for item in sector_momentum.get("universe_rankings", []) if isinstance(item, dict)]
     top_candidates = [item for item in sector_momentum.get("top_candidates", []) if isinstance(item, dict)]
     top_tickers = {str(item["ticker"]) for item in top_candidates}
@@ -1774,36 +1672,41 @@ def _build_sector_momentum_outputs(
         name = str(item.get("name") or symbol)
         sector = str(item.get("sector_en") or "US sector ETF")
         normalized_score = round(clamp(0.50 + float(tsmom), 0.0, 1.0), 3)
-        is_top = symbol in top_tickers
-        rating = "recommend" if is_top else ("watch" if positive_trend else "monitor")
-        tier = "tier_1" if is_top else ("watchlist" if positive_trend else "monitor")
-        tier_label = {"tier_1": "Screen leader", "watchlist": "Watchlist", "monitor": "Monitor"}[tier]
+        if symbol in top_tickers:
+            rating, tier, tier_label, evidence = "recommend", "tier_1", "Screen leader", 2
+        elif positive_trend:
+            rating, tier, tier_label, evidence = "watch", "watchlist", "Watchlist", 1
+        else:
+            rating, tier, tier_label, evidence = "monitor", "monitor", "Monitor", 0
         tsmom_pct = display_percent(tsmom)
         resid_text = f"#{resid_rank} (score {display_number(resid_score)})" if resid_rank is not None else "insufficient data"
         reason_line = (
             f"Primary TSMOM 12M={tsmom_pct} ({'positive trend' if positive_trend else 'no positive trend'}); "
             f"shadow Residual Momentum rank {resid_text}; SPY regime={regime_label}{vol_suffix}."
         )
+        momentum_fields = {
+            "tsmom_12m": tsmom,
+            "residual_momentum_score": resid_score,
+            "residual_momentum_rank": resid_rank,
+        }
         recommendations.append(
             {
                 "symbol": symbol,
                 "name": name,
                 "rating": rating,
-                "rating_label": {"recommend": "Screen leader", "watch": "Watchlist", "monitor": "Monitor"}[rating],
+                "rating_label": tier_label,
                 "recommendation_tier": tier,
                 "recommendation_tier_label": tier_label,
-                "primary_horizon": "medium",
-                "primary_horizon_label": "Medium term",
-                "primary_horizon_window": "2-12 weeks",
+                **horizon_fields,
                 "horizon_note": "Screened on 12-month time-series momentum (TSMOM), updated weekly.",
                 "suitable_horizons": ["medium"],
-                "suitable_horizon_windows": {"medium": "2-12 weeks"},
+                "suitable_horizon_windows": {"medium": HORIZON_WINDOWS["medium"]},
                 "strategy_style": "macro_context",
                 "score": normalized_score,
-                "evidence_score": 2 if is_top else (1 if positive_trend else 0),
+                "evidence_score": evidence,
                 "risk_score": 1 if regime_label == "risk_on_trend" else 2,
-                "source_confidence": "medium" if tsmom is not None else "low",
-                "source_confidence_label": "Price data verified" if tsmom is not None else "Insufficient price history",
+                "source_confidence": "medium",
+                "source_confidence_label": "Price data verified",
                 "reasons": [reason_line],
                 "risk_notes": [f"Sector concentration and regime changes ({regime_label}) can reverse a trend."],
                 "evidence_refs": [],
@@ -1811,32 +1714,32 @@ def _build_sector_momentum_outputs(
                     "Compare out-of-sample excess return versus SPY after the next close.",
                     "Compare rank differences between TSMOM and the shadow Residual Momentum model.",
                 ],
-                "tsmom_12m": tsmom,
-                "residual_momentum_score": resid_score,
-                "residual_momentum_rank": resid_rank,
+                **momentum_fields,
             }
         )
 
-        action = "recommend" if is_top else ("watch" if positive_trend else "skip")
+        action = "skip" if rating == "monitor" else rating
+        scores = {
+            "short": round(normalized_score * 0.7, 3),
+            "medium": normalized_score,
+            "long": round(normalized_score * 0.85, 3),
+        }
         horizon_scores = {
-            "short": {"score": round(normalized_score * 0.7, 3), "threshold": 0.72, "components": {}},
-            "medium": {"score": normalized_score, "threshold": 0.50, "components": {"tsmom_12m": tsmom}},
-            "long": {"score": round(normalized_score * 0.85, 3), "threshold": 0.72, "components": {}},
+            horizon: {
+                "score": scores[horizon],
+                "threshold": threshold,
+                "components": {"tsmom_12m": tsmom} if horizon == "medium" else {},
+            }
+            for horizon, threshold in thresholds.items()
         }
-        horizon_actions = {
-            "short": "skip",
-            "medium": action,
-            "long": "skip",
-        }
+        horizon_actions = {"short": "skip", "medium": action, "long": "skip"}
         picks.append(
             {
                 "symbol": symbol,
                 "name": name,
                 "action": action,
-                "action_label": {"recommend": "Screen leader", "watch": "Watchlist", "skip": "Not selected"}[action],
-                "primary_horizon": "medium",
-                "primary_horizon_label": "Medium term",
-                "primary_horizon_window": "2-12 weeks",
+                "action_label": "Not selected" if action == "skip" else tier_label,
+                **horizon_fields,
                 "combined_score": normalized_score,
                 "source_score": 0.0,
                 "momentum_score": normalized_score,
@@ -1855,31 +1758,19 @@ def _build_sector_momentum_outputs(
                 "prospect_summary": reason_line,
                 "why_selected": [reason_line],
                 "risk_summary": f"Sector ETF trend momentum can draw down when the regime shifts (currently {regime_label}).",
-                "tsmom_12m": tsmom,
-                "residual_momentum_score": resid_score,
-                "residual_momentum_rank": resid_rank,
+                **momentum_fields,
             }
         )
 
     recommendations_out = [pick for pick in picks if pick["action"] == "recommend"]
     watchlist_out = [pick for pick in picks if pick["action"] == "watch"]
-    med_scores = [pick["horizon_scores"]["medium"]["score"] for pick in picks]
     horizon_summary = {
-        "short": {
-            "count": 0,
-            "max_score": max((pick["horizon_scores"]["short"]["score"] for pick in picks), default=None),
-            "threshold": 0.72,
-        },
-        "medium": {
-            "count": len(recommendations_out),
-            "max_score": max(med_scores, default=None),
-            "threshold": 0.50,
-        },
-        "long": {
-            "count": 0,
-            "max_score": max((pick["horizon_scores"]["long"]["score"] for pick in picks), default=None),
-            "threshold": 0.72,
-        },
+        horizon: {
+            "count": len(recommendations_out) if horizon == "medium" else 0,
+            "max_score": max((pick["horizon_scores"][horizon]["score"] for pick in picks), default=None),
+            "threshold": threshold,
+        }
+        for horizon, threshold in thresholds.items()
     }
     final_decisions = {
         "method": "Research screen: primary TSMOM 12m positive-trend ranking over US sector ETFs with a Residual Momentum shadow comparator. Not a buy list.",
@@ -1892,17 +1783,7 @@ def _build_sector_momentum_outputs(
             "medium": [pick["symbol"] for pick in recommendations_out],
             "long": [],
         },
-        "horizon_rankings": {
-            horizon: [
-                {
-                    "symbol": pick["symbol"],
-                    "score": pick["horizon_scores"][horizon]["score"],
-                    "action": pick["horizon_actions"][horizon],
-                }
-                for pick in picks[:max_candidates]
-            ]
-            for horizon in ("short", "medium", "long")
-        },
+        "horizon_rankings": {horizon: _horizon_rows(picks[:max_candidates], horizon) for horizon in thresholds},
         "horizon_action_buckets": {
             "short": {"recommend": [], "watch": []},
             "medium": {
@@ -1915,6 +1796,97 @@ def _build_sector_momentum_outputs(
         "position_policy": "No target shares, position size, portfolio weight, or account-specific allocation is provided.",
     }
     return recommendations[:max_candidates], final_decisions
+
+
+def _report_context(
+    name: str,
+    path: str | Path | None,
+    snapshot: bytes | object | None,
+    as_of: dt.date,
+    bounds: ReportTimeBounds,
+) -> tuple[dict[str, Any] | None, ContextFreshness, list[str]]:
+    """Keep rejected, dated inputs for the audit record. Only valid inputs may score."""
+    is_theme = name == "theme_momentum"
+
+    def assess(payload: dict[str, Any] | None) -> ContextFreshness:
+        return assess_context_freshness(
+            payload,
+            report_as_of=as_of,
+            reference_time=bounds.reference_time,
+            report_generated_at=bounds.generated_at,
+            max_age_days=REPORT_EXPIRY_DAYS if is_theme else AI_SIGNAL_MAX_AGE_DAYS,
+            allow_legacy_expiry=is_theme,
+        )
+
+    if not path:
+        return None, assess(None), []
+    if snapshot is _UNAVAILABLE_INPUT:
+        warning = "theme_momentum_contract_invalid" if is_theme else "ai_signal_unavailable"
+        return None, assess(None), [warning]
+
+    source = snapshot if isinstance(snapshot, bytes) else None
+    if is_theme:
+        try:
+            candidate = load_theme_momentum(path, source_bytes=source)
+        except (OSError, TypeError, ValueError):
+            return None, assess(None), ["theme_momentum_contract_invalid"]
+    else:
+        try:
+            candidate = load_trusted_ai_signal(path, source_bytes=source)
+        except AISignalValidationError as exc:
+            return None, assess(None), [str(exc)]
+
+    legacy = is_theme and candidate is not None and not candidate.get("expires_at")
+    payload = candidate
+    if legacy:
+        payload = {**candidate, "reason": "legacy_expiry_compatibility", "compatibility_warning": "missing_expires_at"}
+    result = assess(payload)
+    if result.valid:
+        return candidate, result, []
+    warnings = [f"{name}_{result.reason}"]
+    # Invalid legacy snapshots contribute a warning but no dated source record.
+    if legacy:
+        return None, assess(None), warnings
+    return candidate, result, warnings
+
+
+def _csv_input_check(name: str, path: str | Path | None, as_of: dt.date | None = None) -> dict[str, Any]:
+    return {
+        "name": name,
+        "detail": "parsed" if path else "not_provided",
+        "status": "available" if path else "missing",
+        "as_of": as_of.isoformat() if as_of else None,
+    }
+
+
+def _base_recommendations(
+    events: list[Event],
+    watchlist: dict[str, WatchlistItem],
+    ai_signal: dict[str, Any] | None,
+    as_of: dt.date,
+) -> list[dict[str, Any]]:
+    events_by_symbol: dict[str, list[Event]] = defaultdict(list)
+    for event in events:
+        events_by_symbol[event.symbol].append(event)
+
+    symbols = set(watchlist) | set(events_by_symbol)
+    if ai_signal:
+        symbols |= {symbol.upper() for symbol in ai_signal.get("universe", [])}
+        for key in ("symbol_bias", "candidate_bias"):
+            symbols |= {symbol.upper() for symbol in normalize_ai_mapping(ai_signal.get(key) or {})}
+
+    recommendations = [
+        build_recommendation(
+            symbol=symbol,
+            item=watchlist.get(symbol),
+            events=sorted(events_by_symbol.get(symbol, []), key=lambda event: event.event_date),
+            ai_signal=ai_signal,
+            as_of=as_of,
+        )
+        for symbol in sorted(symbols)
+    ]
+    recommendations.sort(key=lambda rec: (-rec["evidence_score"], rec["risk_score"], rec["symbol"]))
+    return recommendations
 
 
 def build_advisory_report(
@@ -1957,113 +1929,20 @@ def build_advisory_report(
     }
     events_bytes = input_payloads["political_events"]
     watchlist_bytes = input_payloads["political_watchlist"]
-    if political_events_path and not isinstance(events_bytes, bytes):
+    if (political_events_path and not isinstance(events_bytes, bytes)) or (
+        political_watchlist_path and not isinstance(watchlist_bytes, bytes)
+    ):
         raise ValueError("required advisory input unavailable")
-    if political_watchlist_path and not isinstance(watchlist_bytes, bytes):
-        raise ValueError("required advisory input unavailable")
-    watchlist = (
-        load_watchlist(political_watchlist_path, source_bytes=watchlist_bytes)
-        if political_watchlist_path and isinstance(watchlist_bytes, bytes)
-        else {}
+    watchlist = load_watchlist(political_watchlist_path, source_bytes=watchlist_bytes) if political_watchlist_path else {}
+    events = load_events(political_events_path, as_of_date, source_bytes=events_bytes) if political_events_path else []
+    ai_payload, ai_freshness, ai_warnings = _report_context(
+        "ai_signal", ai_signal_path, input_payloads["ai_signal"], as_of_date, report_bounds
     )
-    events = (
-        load_events(political_events_path, as_of_date, source_bytes=events_bytes)
-        if political_events_path and isinstance(events_bytes, bytes)
-        else []
+    theme_payload, theme_freshness, theme_warnings = _report_context(
+        "theme_momentum", theme_momentum_path, input_payloads["theme_momentum"], as_of_date, report_bounds
     )
-    ai_signal: dict[str, Any] | None = None
-    ai_source_artifact = ""
-    ai_freshness_result = assess_context_freshness(
-        None,
-        report_as_of=as_of_date,
-        reference_time=report_bounds.reference_time,
-        report_generated_at=report_bounds.generated_at,
-        max_age_days=AI_SIGNAL_MAX_AGE_DAYS,
-    )
-    ai_freshness_payload: Mapping[str, Any] | None = None
-    ai_quality_warnings: list[str] = []
-    if ai_signal_path:
-        ai_bytes = input_payloads["ai_signal"]
-        if ai_bytes is _UNAVAILABLE_INPUT:
-            ai_quality_warnings.append("ai_signal_unavailable")
-        else:
-            try:
-                candidate_ai_signal = load_trusted_ai_signal(
-                    ai_signal_path,
-                    source_bytes=ai_bytes if isinstance(ai_bytes, bytes) else None,
-                )
-            except AISignalValidationError as exc:
-                ai_quality_warnings.append(str(exc))
-            else:
-                ai_freshness_payload = candidate_ai_signal
-                ai_freshness_result = assess_context_freshness(
-                    candidate_ai_signal,
-                    report_as_of=as_of_date,
-                    reference_time=report_bounds.reference_time,
-                    report_generated_at=report_bounds.generated_at,
-                    max_age_days=AI_SIGNAL_MAX_AGE_DAYS,
-                )
-                ai_source_artifact = str(ai_signal_path)
-                if ai_freshness_result.valid:
-                    ai_signal = candidate_ai_signal
-                else:
-                    ai_quality_warnings.append(f"ai_signal_{ai_freshness_result.reason}")
-
-    theme_momentum: dict[str, Any] | None = None
-    theme_source_artifact = ""
-    theme_freshness_result = assess_context_freshness(
-        None,
-        report_as_of=as_of_date,
-        reference_time=report_bounds.reference_time,
-        report_generated_at=report_bounds.generated_at,
-        max_age_days=REPORT_EXPIRY_DAYS,
-    )
-    theme_freshness_payload: Mapping[str, Any] | None = None
-    theme_quality_warnings: list[str] = []
-    if theme_momentum_path:
-        theme_bytes = input_payloads["theme_momentum"]
-        if theme_bytes is _UNAVAILABLE_INPUT:
-            theme_quality_warnings.append("theme_momentum_contract_invalid")
-        else:
-            try:
-                candidate_theme_momentum = load_theme_momentum(
-                    theme_momentum_path,
-                    source_bytes=theme_bytes if isinstance(theme_bytes, bytes) else None,
-                )
-            except (OSError, TypeError, ValueError, json.JSONDecodeError):
-                theme_quality_warnings.append("theme_momentum_contract_invalid")
-            else:
-                theme_freshness_payload = candidate_theme_momentum
-                if not candidate_theme_momentum.get("expires_at"):
-                    theme_freshness_payload = {
-                        **candidate_theme_momentum,
-                        "reason": "legacy_expiry_compatibility",
-                        "compatibility_warning": "missing_expires_at",
-                    }
-                theme_freshness_result = assess_context_freshness(
-                    theme_freshness_payload,
-                    report_as_of=as_of_date,
-                    reference_time=report_bounds.reference_time,
-                    report_generated_at=report_bounds.generated_at,
-                    max_age_days=REPORT_EXPIRY_DAYS,
-                    allow_legacy_expiry=True,
-                )
-                if theme_freshness_result.valid:
-                    theme_source_artifact = str(theme_momentum_path)
-                    theme_momentum = candidate_theme_momentum
-                else:
-                    theme_quality_warnings.append(f"theme_momentum_{theme_freshness_result.reason}")
-                    if not candidate_theme_momentum.get("expires_at"):
-                        theme_freshness_payload = None
-                        theme_freshness_result = assess_context_freshness(
-                            None,
-                            report_as_of=as_of_date,
-                            reference_time=report_bounds.reference_time,
-                            report_generated_at=report_bounds.generated_at,
-                            max_age_days=REPORT_EXPIRY_DAYS,
-                        )
-                    else:
-                        theme_source_artifact = str(theme_momentum_path)
+    ai_signal = ai_payload if ai_freshness.valid else None
+    theme_momentum = theme_payload if theme_freshness.valid else None
     market_bytes = input_payloads["market_confirmation"]
     market_confirmations = load_market_confirmation(
         market_confirmation_path,
@@ -2071,61 +1950,26 @@ def build_advisory_report(
         source_bytes=market_bytes if isinstance(market_bytes, bytes) else None,
     )
     theme_momentum_summary = summarize_theme_momentum(theme_momentum)
-    source_mode, data_quality_warnings = source_mode_for_paths(
-        political_events_path,
-        political_watchlist_path,
-        ai_signal_path,
-        theme_momentum_path,
-        market_confirmation_path,
-    )
-    if (
-        not political_events_path
-        and not political_watchlist_path
-        and not ai_signal_path
-        and not theme_momentum_path
-        and sector_momentum is not None
-    ):
+    source_paths = (political_events_path, political_watchlist_path, ai_signal_path, theme_momentum_path)
+    source_mode, warnings = source_mode_for_paths(*source_paths, market_confirmation_path)
+    if not any(source_paths) and sector_momentum is not None:
         source_mode = "standalone_sector_etf"
-    extra_quality_warnings: list[str] = []
+    warnings.extend(ai_warnings)
+    warnings.extend(theme_warnings)
     if events and not accepted_entity_events(events):
-        extra_quality_warnings.append("political_events_no_company_entity_matches")
-    if market_confirmation_path and market_confirmations and not any(
-        item.data_source != "theme_momentum_fallback" for item in market_confirmations.values()
+        warnings.append("political_events_no_company_entity_matches")
+    if market_confirmation_path and (market_confirmations or sector_momentum is None) and all(
+        item.data_source == "theme_momentum_fallback" for item in market_confirmations.values()
     ):
-        extra_quality_warnings.append("market_confirmation_fallback_only")
-    elif market_confirmation_path and not market_confirmations and sector_momentum is None:
-        extra_quality_warnings.append("market_confirmation_fallback_only")
-    data_quality_warnings = dedupe(
-        data_quality_warnings + ai_quality_warnings + theme_quality_warnings + extra_quality_warnings
-    )
+        warnings.append("market_confirmation_fallback_only")
 
-    events_by_symbol: dict[str, list[Event]] = defaultdict(list)
-    for event in events:
-        events_by_symbol[event.symbol].append(event)
-
-    symbols = set(watchlist) | set(events_by_symbol)
-    if ai_signal:
-        symbols |= {symbol.upper() for symbol in ai_signal.get("universe", [])}
-        for key in ("symbol_bias", "candidate_bias"):
-            symbols |= {symbol.upper() for symbol in normalize_ai_mapping(ai_signal.get(key) or {})}
-
-    all_recommendations = [
-        build_recommendation(
-            symbol=symbol,
-            item=watchlist.get(symbol),
-            events=sorted(events_by_symbol.get(symbol, []), key=lambda event: event.event_date),
-            ai_signal=ai_signal,
-            as_of=as_of_date,
-        )
-        for symbol in sorted(symbols)
-    ]
-    all_recommendations.sort(key=lambda rec: (-rec["evidence_score"], rec["risk_score"], rec["symbol"]))
+    all_recommendations = _base_recommendations(events, watchlist, ai_signal, as_of_date)
     if not all_recommendations and sector_momentum is not None:
         recommendations, final_decisions = _build_sector_momentum_outputs(
             sector_momentum,
             max_candidates=max_candidates,
         )
-        all_recommendations = list(recommendations)
+        all_recommendations = recommendations
         theme_first_candidates = []
     else:
         recommendations = all_recommendations[:max_candidates]
@@ -2152,8 +1996,8 @@ def build_advisory_report(
         "expires_at": utc_iso(report_bounds.expires_at),
         "input_digest": input_digest_for_payloads(digest_payloads),
         "freshness": {
-            "ai_signal": freshness_record(ai_freshness_result, ai_freshness_payload),
-            "theme_momentum": freshness_record(theme_freshness_result, theme_freshness_payload),
+            "ai_signal": freshness_record(ai_freshness, ai_payload),
+            "theme_momentum": freshness_record(theme_freshness, theme_payload),
         },
         "mode": "model_recommendations",
         "cadence": cadence,
@@ -2161,31 +2005,16 @@ def build_advisory_report(
         "source_artifacts": {
             "political_events": str(political_events_path) if political_events_path else "",
             "political_watchlist": str(political_watchlist_path) if political_watchlist_path else "",
-            "ai_signal": ai_source_artifact,
-            "theme_momentum": theme_source_artifact,
+            "ai_signal": str(ai_signal_path) if ai_payload is not None else "",
+            "theme_momentum": str(theme_momentum_path) if theme_payload is not None else "",
             "market_confirmation": str(market_confirmation_path) if market_confirmation_path else "",
         },
         "input_checks": [
-            {
-                "name": "political_events",
-                "detail": "parsed" if political_events_path else "not_provided",
-                "status": "available" if political_events_path else "missing",
-                "as_of": events_as_of.isoformat() if events_as_of else None,
-            },
-            {
-                "name": "political_watchlist",
-                "detail": "parsed" if political_watchlist_path else "not_provided",
-                "status": "available" if political_watchlist_path else "missing",
-                "as_of": None,
-            },
-            context_input_check("ai_signal", ai_freshness_result, ai_quality_warnings),
-            context_input_check("theme_momentum", theme_freshness_result, theme_quality_warnings),
-            {
-                "name": "market_confirmation",
-                "detail": "parsed" if market_confirmation_path else "not_provided",
-                "status": "available" if market_confirmation_path else "missing",
-                "as_of": market_as_of.isoformat() if market_as_of else None,
-            },
+            _csv_input_check("political_events", political_events_path, events_as_of),
+            _csv_input_check("political_watchlist", political_watchlist_path),
+            context_input_check("ai_signal", ai_freshness, ai_warnings),
+            context_input_check("theme_momentum", theme_freshness, theme_warnings),
+            _csv_input_check("market_confirmation", market_confirmation_path, market_as_of),
         ],
         "sources": report_sources(events, watchlist),
         "summary": {
@@ -2200,7 +2029,7 @@ def build_advisory_report(
             "ai_regime": ai_signal.get("regime", "not_available") if ai_signal else "not_available",
             "ai_confidence": ai_signal.get("confidence", 0.0) if ai_signal else 0.0,
             "source_mode": source_mode,
-            "data_quality_warnings": data_quality_warnings,
+            "data_quality_warnings": dedupe(warnings),
             "theme_momentum_available": theme_momentum_summary["available"],
             "theme_momentum_artifact_type": theme_momentum_summary.get("artifact_type", ""),
             "theme_momentum_horizon": theme_momentum_summary.get("horizon", ""),
@@ -2407,6 +2236,32 @@ def write_text(path: str | Path, content: str) -> None:
     output_path.write_text(content, encoding="utf-8")
 
 
+def _write_report_files(
+    report: dict[str, Any],
+    report_path: str | Path,
+    markdown_path: str | Path,
+    manifest_path: str | Path,
+    *,
+    locked: bool = False,
+) -> None:
+    """For a locked report, fill in missing companions without replacing any files."""
+    if not locked:
+        write_json(report_path, report)
+    if not locked or not Path(markdown_path).exists():
+        write_text(markdown_path, render_markdown(report))
+    if not locked or not Path(manifest_path).exists():
+        write_report_manifest(
+            report=report,
+            report_path=report_path,
+            markdown_path=markdown_path,
+            manifest_path=manifest_path,
+            repository=os.environ.get("GITHUB_REPOSITORY"),
+            git_sha=os.environ.get("GITHUB_SHA"),
+            run_id=os.environ.get("GITHUB_RUN_ID"),
+            run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+        )
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Build an intelligent advisory research report.")
     parser.add_argument("--as-of", required=True, help="Report date in YYYY-MM-DD format.")
@@ -2451,19 +2306,8 @@ def main(argv: list[str] | None = None) -> None:
         sector_momentum=sector_momentum,
         max_candidates=args.max_candidates,
     )
-    write_json(args.output_json, report)
-    write_text(args.output_md, render_markdown(report))
     manifest_path = args.output_manifest or f"{args.output_json}.manifest.json"
-    write_report_manifest(
-        report=report,
-        report_path=args.output_json,
-        markdown_path=args.output_md,
-        manifest_path=manifest_path,
-        repository=os.environ.get("GITHUB_REPOSITORY"),
-        git_sha=os.environ.get("GITHUB_SHA"),
-        run_id=os.environ.get("GITHUB_RUN_ID"),
-        run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
-    )
+    _write_report_files(report, args.output_json, args.output_md, manifest_path)
 
 
 if __name__ == "__main__":
